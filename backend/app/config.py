@@ -20,6 +20,15 @@ class Settings(BaseSettings):
     mqtt_tls_ca_cert: str | None = None
     mqtt_tls_certfile: str | None = None
     mqtt_tls_keyfile: str | None = None
+    opcua_enabled: bool = False
+    opcua_endpoint_url: str | None = None
+    opcua_gateway_id: str = "plant-gateway-01"
+    opcua_nodes_json: str = "[]"
+    opcua_poll_interval_seconds: float = 5.0
+    opcua_security_string: str | None = None
+    opcua_username: str | None = None
+    opcua_password: str | None = None
+    opcua_timeout_seconds: float = 10.0
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @property
