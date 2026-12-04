@@ -145,7 +145,7 @@ function App() {
     if(!user?.user_id)return;
     let stopped=false;let socket:WebSocket|null=null;let timer:number|undefined;let delay=1000;
     let since=new Date(Date.now()-30000).toISOString();let sinceId:string|undefined;
-    const base=(import.meta.env.VITE_API_URL||"http://localhost:8000/api/v1").replace(/\\/$/,"");
+    const base=(import.meta.env.VITE_API_URL||"http://localhost:8000/api/v1").replace(/\/$/,"");
     const url=base.replace(/^http:/,"ws:").replace(/^https:/,"wss:")+"/notifications/telemetry-stream";
     const connect=()=>{
       if(stopped||!getToken())return;
