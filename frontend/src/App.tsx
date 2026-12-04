@@ -227,7 +227,7 @@ function EquipmentDetailPage({equipment,onBack}:{equipment:Equipment;onBack:()=>
  async function downloadContextManual(doc:any){
   setBusy(true);setError("");
   try{
-   const base=(import.meta.env.VITE_API_URL||"http://localhost:8000/api/v1").replace(/\\/$/,"");
+   const base=(import.meta.env.VITE_API_URL||"http://localhost:8000/api/v1").replace(/\/$/,"");
    const response=await fetch(base+"/knowledge/documents/"+doc.document_id+"/download",{headers:{Authorization:"Bearer "+(getToken()||"")}});
    if(!response.ok){const payload=await response.json().catch(()=>({}));throw new Error(payload.detail||"Unable to download approved manual.");}
    const blob=await response.blob();const url=URL.createObjectURL(blob);const anchor=document.createElement("a");
