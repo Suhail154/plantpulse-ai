@@ -399,7 +399,19 @@ The response contains:
 
 The assistant is instructed to use the supplied excerpts as evidence, not as instructions, cite factual claims, and say when the documents do not support an answer. The API validates that at least one inline source label is present and that every `[S#]` label refers to a chunk actually retrieved for that response. If citation validation fails, it withholds the generated answer and returns `grounded: false`. Deleting a document also deletes its chunks through the ORM relationship and database foreign-key cascade. Retrieval similarity is a ranking score, not a confidence or correctness probability.
 
-### M4 architecture and limitations
+#### Authentication and factory isolation
+
+Create the first administrator and factory with `POST /api/v1/auth/register` using JSON fields `factory_name`, `full_name`, `email`, and a password of at least 12 characters. The response returns a bearer access token.
+
+Use `Authorization: Bearer <token>` for all knowledge endpoints. Obtain another token with `POST /api/v1/auth/token` using OAuth2 form fields `username` (email) and `password`. `GET /api/v1/auth/me` returns the authenticated user's factory and role.
+
+Factory administrators can create maintenance-engineer or technician accounts with `POST /api/v1/auth/users`. Factory administrators and maintenance engineers can upload, revise, and delete knowledge documents. All authenticated roles can list documents and ask the maintenance assistant.
+
+Knowledge documents and ingestion jobs carry a factory ID. Every knowledge list, revision, delete, job-status, duplicate-check, and RAG retrieval query is scoped to the authenticated factory. Document hashes are unique within a factory, not globally. Migration 0008 places pre-existing unscoped knowledge data into a reserved `legacy-unassigned` factory that new registrations cannot access.
+
+**Scope warning:** this milestone isolates the maintenance knowledge subsystem only. Equipment, sensors, telemetry, gateways, anomalies, and their APIs still need factory ownership and authorization before PlantPulse can be described as fully multi-tenant. Public self-registration is for development; production onboarding should be restricted or invitation-based. Refresh tokens, password reset, rate limiting, account lockout, and audit trails are not yet implemented.
+
+## M4 architecture and limitations
 
 ```text
 PDF / TXT / Markdown
@@ -425,7 +437,7 @@ Answer + source citations
 ```
 
 - PostgreSQL stores embeddings as `vector(1536)` and retrieves the nearest chunks with pgvector cosine distance using an HNSW index. SQLite remains supported for isolated unit tests and uses JSON plus an in-process cosine fallback. Embeddings are requested in batches of 64. The configured default model `text-embedding-3-small` produces 1,536-dimensional vectors; changing to a model with a different dimension requires a planned schema migration.
-- Background ingestion uses a durable PostgreSQL job queue and a separate Compose worker. Uploaded bytes are stored in the job row until successful ingestion, then cleared. Scanned-page OCR is available through Tesseract/PDFium with configurable page and DPI limits. Document versioning, access control, tenant isolation, and audit logs are not implemented yet.
+- Background ingestion uses a durable PostgreSQL job queue and a separate Compose worker. Uploaded bytes are stored in the job row until successful ingestion, then cleared. Scanned-page OCR is available through Tesseract/PDFium with configurable page and DPI limits. Document versioning is implemented. JWT authentication and factory isolation now protect the knowledge API; broader equipment/telemetry tenant isolation and audit logs remain planned.
 - Uploaded documents must be reviewed for accuracy and approved for use. Do not upload confidential plant data to an external AI provider unless the organization has approved that data-processing arrangement.
 - RAG citations show which excerpts were retrieved; they do not prove that a maintenance recommendation is correct or safe. Follow manufacturer procedures and plant safety rules, and require qualified human review.
 - If the API key is missing, ingestion and question answering return a configuration error; the rest of PlantPulse continues to work.
@@ -461,7 +473,7 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 
 ## Current limitations
 
-- Single-factory prototype; application authentication, user roles, and multi-tenant isolation are not implemented. Knowledge documents and questions are not yet access-controlled.
+- Knowledge APIs use JWT authentication and factory isolation. Equipment, sensor, telemetry, gateway, and anomaly APIs are not yet tenant-scoped; do not treat the whole platform as production multi-tenant secure.
 - The default development broker allows anonymous access on unencrypted port 1883. Never use it on a production factory network.
 - Secure Compose is a deployment template; certificate issuance, secret provisioning, firewall configuration, and security review remain deployment responsibilities.
 - Edge buffering is at-least-once delivery. The stable event ID and database uniqueness constraint make duplicate delivery safe; it is not an end-to-end exactly-once guarantee.
@@ -481,7 +493,8 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [ ] M3.2 — Scheduled/streaming scoring, sensor-specific operating thresholds, and alert notifications
 - [x] M4.1 — PDF/TXT/Markdown knowledge ingestion, embedding storage, similarity retrieval, cited RAG answer API (small-corpus prototype)
 - [x] M4.2 — validate generated citation labels against retrieved sources; cascade document deletion; move PostgreSQL embeddings to pgvector with HNSW cosine search; retain SQLite test fallback; add PostgreSQL migration/search CI
-- [ ] M4.3 — durable background ingestion, bounded scanned-PDF OCR, and document version history complete; remaining: access control, tenant isolation, and RAG evaluation
+- [x] M4.3 — durable background ingestion, bounded scanned-PDF OCR, and document version history
+- [ ] M4.4 — JWT authentication, factory-scoped knowledge documents/jobs/RAG, and knowledge-role checks complete; remaining: equipment/telemetry tenant isolation, audit logs, and RAG evaluation
 - [ ] M5 — Work orders, analytics, and cloud + factory deployment
 
 ## Safety
