@@ -35,18 +35,30 @@ def _duration_hours(event, start, end):
 
 def _metrics(events, start, end):
     overlap = [_duration_hours(event, start, end) for event in events]
-    closed = [event for event in events if event.restored_at is not None
-        and start <= _utc(event.started_at) < end]
-    mttr = (sum((_utc(event.restored_at) - event.started_at.astimezone(timezone.utc)).total_seconds() / 3600 for event in closed) / len(closed)) if closed else None
-    ordered = sorted([event for event in events if event.restored_at is not None and start <= event.started_at.astimezone(timezone.utc) < end], key=lambda e: e.started_at)
-    intervals = [(_utc(ordered[i + 1].started_at) - _utc(ordered[i].restored_at)).total_seconds() / 3600 for i in range(len(ordered) - 1) if ordered[i + 1].started_at.astimezone(timezone.utc) >= ordered[i].restored_at.astimezone(timezone.utc)]
+    closed = [
+        event for event in events
+        if event.restored_at is not None and start <= _utc(event.started_at) < end
+    ]
+    mttr_values = [
+        (_utc(event.restored_at) - _utc(event.started_at)).total_seconds() / 3600
+        for event in closed
+    ]
+    mttr = sum(mttr_values) / len(mttr_values) if mttr_values else None
+    ordered = sorted(closed, key=lambda event: _utc(event.started_at))
+    intervals = [
+        (_utc(ordered[i + 1].started_at) - _utc(ordered[i].restored_at)).total_seconds() / 3600
+        for i in range(len(ordered) - 1)
+        if _utc(ordered[i + 1].started_at) >= _utc(ordered[i].restored_at)
+    ]
     mtbf = sum(intervals) / len(intervals) if intervals else None
-    return {"downtime_hours": round(sum(overlap), 2), "downtime_events": len([e for e in events if start <= e.started_at.astimezone(timezone.utc) < end]),
-        "open_downtime_events": sum(e.restored_at is None for e in events),
+    return {
+        "downtime_hours": round(sum(overlap), 2),
+        "downtime_events": sum(start <= _utc(event.started_at) < end for event in events),
+        "open_downtime_events": sum(event.restored_at is None for event in events),
         "mttr_hours": round(mttr, 2) if mttr is not None else None,
         "mtbf_hours": round(mtbf, 2) if mtbf is not None else None,
-        "mtbf_status": "estimated_from_recorded_restoration_intervals" if mtbf is not None else "insufficient_closed_event_history"}
-
+        "mtbf_status": "estimated_from_recorded_restoration_intervals" if mtbf is not None else "insufficient_closed_event_history",
+    }
 
 def _load_events(db, factory_id, start, end):
     # Include events that began before the window but overlap it.
@@ -68,10 +80,6 @@ def analytics_overview(start: datetime | None = None, end: datetime | None = Non
         WorkOrder.created_at >= start, WorkOrder.created_at < end)).all()
     terminal = [order for order in work_orders if order.status in {"completed", "cancelled"}]
     completed = sum(order.status == "completed" for order in terminal)
-    anomalies = db.scalar(select(AnomalyEvent.id).join(Sensor, AnomalyEvent.sensor_id == Sensor.id)
-        .join(Equipment, Sensor.equipment_id == Equipment.id)
-        .where(Equipment.factory_id == user.factory_id, AnomalyEvent.detected_at >= start,
-            AnomalyEvent.detected_at < end).count()) if False else None
     anomaly_count = len(db.scalars(select(AnomalyEvent.id).join(Sensor, AnomalyEvent.sensor_id == Sensor.id)
         .join(Equipment, Sensor.equipment_id == Equipment.id)
         .where(Equipment.factory_id == user.factory_id, AnomalyEvent.detected_at >= start,
