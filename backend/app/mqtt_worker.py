@@ -33,7 +33,7 @@ def parse_timestamp(value: str) -> datetime:
     return parsed.astimezone(timezone.utc)
 
 
-def persist_message(topic: str, payload: dict) -> bool:
+def persist_message(topic: str, payload: dict, source: str = "mqtt") -> bool:
     parts = topic.split("/")
     if len(parts) != 4 or parts[0:2] != ["plantpulse", "v1"] or parts[3] != "telemetry":
         raise ValueError("topic must match plantpulse/v1/{sensor_code}/telemetry")
@@ -66,7 +66,7 @@ def persist_message(topic: str, payload: dict) -> bool:
             "recorded_at": recorded_at,
             "value": value,
             "unit": unit,
-            "source": "mqtt",
+            "source": source,
         }
         dialect = db.bind.dialect.name
         if dialect == "postgresql":
