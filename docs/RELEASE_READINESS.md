@@ -41,6 +41,12 @@ This checklist distinguishes code-level checks from tasks that require an actual
 | Local Compose black-box smoke test | `47414037507` | Passed | `b93e7bcaebc34d5ddfffbbd0339374614f469629` |
 | Production Compose config, backup-script syntax and backend/frontend image builds | `47414430772` | Passed | `63ad9cbc4776d5ac6d0e413aee87bda82bc9b4e4` |
 
+| Backend tests + PostgreSQL/pgvector integration (post-dependency updates) | `47425940273` | Passed | `eeffc210dad720cb1b9e29563ae5d13ac5f2c973` |
+| Local Compose black-box smoke test (post-dependency updates) | `47425940294` | Passed | `eeffc210dad720cb1b9e29563ae5d13ac5f2c973` |
+| Dependency security audit (post-dependency updates) | `47425940312` | Passed | `eeffc210dad720cb1b9e29563ae5d13ac5f2c973` |
+| Secret scanning (post-dependency updates) | `47425940307` | Passed | `eeffc210dad720cb1b9e29563ae5d13ac5f2c973` |
+| Production Compose validation, disposable restore checks and backend/frontend image builds | `47424844556` | Passed | `2e410caad054e04f06fa22fd20d445f7e771d889` |
+
 Earlier local Compose smoke attempts exposed two defects (the plain PostgreSQL image lacked pgvector, and PostgreSQL insert rowcount was not reliable). Both were corrected; the successful smoke run above exercised API readiness, registration, equipment/sensor creation, CSV ingestion, work-order creation and equipment-context retrieval using synthetic records. This is CI evidence for a local preview, not a production deployment or factory acceptance.
 
 ## 2. Security and identity — deployment blockers
