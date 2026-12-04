@@ -35,6 +35,8 @@ jobs:
           docker compose --env-file .env.production -f docker-compose.production.yml config --quiet
       - name: Check backup helper shell syntax
         run: bash -n scripts/*.sh
+      - name: Verify isolated PostgreSQL and pgvector backup restore
+        run: bash scripts/verify-postgres-backup-restore.sh
       - name: Build production backend image
         run: docker build -f backend/Dockerfile -t plantpulse-backend:ci backend
       - name: Build production frontend image
