@@ -11,7 +11,9 @@ depends_on = None
 def upgrade():
     columns = {item["name"] for item in sa.inspect(op.get_bind()).get_columns("knowledge_documents")}
     if "lifecycle_status" not in columns:
-        op.add_column("knowledge_documents", sa.Column("lifecycle_status", sa.String(length=24), nullable=False, server_default="pending_review"))
+        op.add_column("knowledge_documents", sa.Column("lifecycle_status", sa.String(length=24), nullable=False, server_default=sa.text("'pending_review'")))
+    else:
+        op.alter_column("knowledge_documents", "lifecycle_status", server_default=sa.text("'pending_review'"))
     if "reviewed_by_user_id" not in columns:
         op.add_column("knowledge_documents", sa.Column("reviewed_by_user_id", sa.Uuid(), nullable=True))
         op.create_foreign_key("fk_knowledge_documents_reviewer", "knowledge_documents", "users", ["reviewed_by_user_id"], ["id"], ondelete="SET NULL")
