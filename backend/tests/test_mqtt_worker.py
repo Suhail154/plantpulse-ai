@@ -7,7 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base
-from app.models import Equipment, EquipmentType, Factory, Sensor
+from app.models import DeviceCredential, Equipment, EquipmentType, Factory, Sensor
 from app import mqtt_worker
 
 
@@ -39,6 +39,13 @@ def mqtt_db(monkeypatch):
             unit="degC",
         )
         db.add(sensor)
+        db.flush()
+        db.add(DeviceCredential(
+            factory_id=factory.id,
+            sensor_id=sensor.id,
+            device_code=sensor.sensor_code,
+            password_hash="test-hash",
+        ))
         db.commit()
         sensor_id = sensor.id
 
@@ -130,3 +137,38 @@ def test_mqtt_tls_requires_ca_certificate(monkeypatch):
 
     with pytest.raises(ValueError, match="MQTT_TLS_CA_CERT"):
         mqtt_worker.configure_mqtt_security(object())
+
+
+
+def test_mqtt_rejects_unprovisioned_sensor(mqtt_db):
+    from app.database import SessionLocal
+    from app.models import DeviceCredential
+
+    with SessionLocal() as db:
+        device = db.query(DeviceCredential).filter_by(device_code="MQTT-MTR-TEMP").one()
+        device.is_active = False
+        db.commit()
+    payload = {
+        "event_id": "mqtt-revoked-event",
+        "timestamp": "2026-12-04T10:00:00Z",
+        "value": 64.2,
+        "unit": "degC",
+    }
+    with pytest.raises(ValueError, match="unprovisioned device"):
+        mqtt_worker.persist_message("plantpulse/v1/MQTT-MTR-TEMP/telemetry", payload)
+
+
+def test_mqtt_updates_device_last_seen(mqtt_db):
+    from app.database import SessionLocal
+    from app.models import DeviceCredential
+
+    payload = {
+        "event_id": "mqtt-last-seen-event",
+        "timestamp": "2026-12-04T10:00:00Z",
+        "value": 64.2,
+        "unit": "degC",
+    }
+    assert mqtt_worker.persist_message("plantpulse/v1/MQTT-MTR-TEMP/telemetry", payload) is True
+    with SessionLocal() as db:
+        device = db.query(DeviceCredential).filter_by(device_code="MQTT-MTR-TEMP").one()
+        assert device.last_seen_at is not None
