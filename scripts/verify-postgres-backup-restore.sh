@@ -37,7 +37,7 @@ for attempt in $(seq 1 40); do
   sleep 2
 done
 
-docker exec "$CONTAINER" psql -v ON_ERROR_STOP=1 -U "$USER" -d "$DB" <<'SQL'
+docker exec -i "$CONTAINER" psql -v ON_ERROR_STOP=1 -U "$USER" -d "$DB" <<'SQL'
 CREATE EXTENSION vector;
 CREATE TABLE restore_probe (
   id integer PRIMARY KEY,
