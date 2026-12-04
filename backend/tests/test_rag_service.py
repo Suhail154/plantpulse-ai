@@ -29,3 +29,28 @@ def test_text_extraction_rejects_non_utf8_content():
 
     with pytest.raises(ValueError, match="UTF-8"):
         extract_text("manual.txt", "text/plain", bytes([0xff, 0xfe]))
+
+
+def test_embedding_requests_are_batched_and_ordered(monkeypatch):
+    from types import SimpleNamespace
+    from app import rag_service
+
+    calls = []
+
+    class FakeEmbeddings:
+        def create(self, model, input):
+            calls.append(len(input))
+            # Return reverse order to verify ordering by provider index.
+            return SimpleNamespace(data=[
+                SimpleNamespace(index=index, embedding=[float(index)])
+                for index in reversed(range(len(input)))
+            ])
+
+    class FakeClient:
+        embeddings = FakeEmbeddings()
+
+    monkeypatch.setattr(rag_service, "_client", lambda: FakeClient())
+    vectors = rag_service.create_embeddings([f"text-{i}" for i in range(130)])
+    assert calls == [64, 64, 2]
+    assert vectors[0] == [0.0]
+    assert vectors[-1] == [1.0]
