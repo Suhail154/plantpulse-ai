@@ -47,6 +47,8 @@ def upgrade():
             op.add_column("work_orders", sa.Column("maintenance_checklist", sa.JSON(), nullable=False, server_default="[]"))
         if "maintenance_checklist_completed_items" not in columns:
             op.add_column("work_orders", sa.Column("maintenance_checklist_completed_items", sa.JSON(), nullable=False, server_default="[]"))
+        if "maintenance_checklist_notes" not in columns:
+            op.add_column("work_orders", sa.Column("maintenance_checklist_notes", sa.String(1000), nullable=True))
     if not inspector.has_table("preventive_maintenance_runs"):
         op.create_table(
             "preventive_maintenance_runs",
@@ -68,6 +70,7 @@ def upgrade():
 def downgrade():
     op.drop_table("preventive_maintenance_runs")
     op.drop_index("ix_work_orders_preventive_plan_id", table_name="work_orders")
+    op.drop_column("work_orders", "maintenance_checklist_notes")
     op.drop_column("work_orders", "maintenance_checklist_completed_items")
     op.drop_column("work_orders", "maintenance_checklist")
     op.drop_column("work_orders", "preventive_plan_id")
