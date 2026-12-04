@@ -824,3 +824,16 @@ The frontend now surfaces the existing factory-scoped inventory and procurement 
 - Inventory mutation controls are shown only to factory administrators and maintenance engineers; the backend independently enforces authorization.
 
 The current purchase-order form creates a one-line purchase order. Multi-line editing, supplier quote comparison, tax/freight accounting and invoice matching remain future enhancements. The UI does not automatically create purchase orders from reorder alerts.
+
+
+### M6.5 — Work-order parts, labor and cost tracking
+
+Work-order detail pages now include:
+- Factory-scoped spare-part availability and reservation against a work order.
+- Reservation release and recording actual part consumption (including consumption from an active reservation).
+- Inventory quantity reduction and cost snapshots handled by the backend; the UI displays recorded usage and line costs.
+- Technician labor entries with hours, hourly rate, notes and performed timestamp.
+- Parts, labor and total work-order cost summary in the factory's configured currency.
+- Closed work orders remain view-only for cost entry. Backend permissions remain authoritative: assigned technicians can record against their own assigned work orders, while factory administrators and maintenance engineers can manage part reservations/usage. Labor entries are limited to technician self-entry or factory-admin selection of an active technician.
+
+Costs are calculated from the part unit-cost and labor-rate snapshots captured when entries are recorded. The system does not convert currencies, estimate unrecorded labor, or treat a cost entry as proof that a maintenance task was safely completed.
