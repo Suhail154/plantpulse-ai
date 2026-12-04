@@ -1194,6 +1194,10 @@ Run the non-destructive local project check from the backend directory with `pyt
 
 `docs/LOCAL_SMOKE_TEST.md` provides a step-by-step local test for startup/readiness, login, equipment and sensor setup, CSV telemetry, work orders, approved-manual retrieval/download, worker logs and safe shutdown. It uses synthetic data and explicitly avoids deleting Docker volumes by default. Completing this runbook is still a human-operated check; it is not recorded as executed merely because the runbook exists.
 
+### Local preview release notes (M9.6)
+
+`docs/RELEASE_NOTES.md` labels the current deliverable as `0.1.0-local-preview`, summarizes implemented capabilities and automated verification paths, and states the limitations that prevent production approval. This is a preview label only; no production release or live deployment is being claimed.
+
 ### Local document storage security regression checks (M7.29)
 
 The backend test suite now checks that stored filenames are replaced with content-hash filenames under a factory-specific directory, and that path resolution rejects files outside the configured knowledge root and symlinks that escape that root. A deletion regression confirms an outside file is not removed when an invalid storage path is supplied. These tests cover path-containment behavior in the local storage helper; they are not a full production security audit. Real deployments still require least-privilege filesystem permissions, encrypted and off-host backups, host hardening, secret management, rate limiting, and operational monitoring.
