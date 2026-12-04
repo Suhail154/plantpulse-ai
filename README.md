@@ -1030,3 +1030,8 @@ Start with [the production deployment guide](docs/PRODUCTION_DEPLOYMENT.md) and 
 A cost-conscious AWS Terraform blueprint is available in [infra/aws](infra/aws/README.md). It describes a future ECS Fargate + RDS PostgreSQL + ECR + S3 deployment and includes a GitHub Actions validation workflow.
 
 **No AWS resources have been created.** This repository does not need AWS credentials for Terraform formatting and validation. Applying the Terraform later will create billable resources; review the [AWS deployment guide](infra/aws/README.md), current regional pricing, and a budget before any apply. The initial blueprint is not yet a complete cloud migration: background workers, MQTT/OPC UA connectivity, and S3-backed knowledge upload integration remain separate work.
+
+
+### AWS worker deployment foundation (M7.2)
+
+The AWS Terraform blueprint now defines separate ECS Fargate services for MQTT telemetry ingestion, knowledge ingestion, preventive maintenance, overdue work orders, SLA checks and optional email delivery. Services default to zero tasks and read credentials from pre-created SSM SecureString parameters by ARN. The MQTT ingestor can load its trusted CA certificate PEM from a runtime secret. OPC UA remains at the factory edge; a VPN/private OT network path is a separate prerequisite. See [infra/aws/README.md](infra/aws/README.md). No AWS resources have been provisioned.
