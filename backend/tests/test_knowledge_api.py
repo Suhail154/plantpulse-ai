@@ -511,3 +511,15 @@ def test_duplicate_document_cannot_be_silently_retagged_to_an_asset(client, monk
         files={"file": ("shared.txt", io.BytesIO(content), "text/plain")},
     )
     assert retagged.status_code == 409
+
+
+
+def test_local_rag_evaluation_endpoint_returns_synthetic_fixture_metrics(client):
+    response = client.get("/api/v1/knowledge/evaluation/local")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["scope"] == "synthetic_fixture"
+    assert body["metrics"]["evaluated_queries"] > 0
+    assert body["metrics"]["unanswerable_queries"] > 0
+    assert "false_positive_rate_on_unanswerable" in body["metrics"]
+    assert "correct_abstention_rate" in body["metrics"]
