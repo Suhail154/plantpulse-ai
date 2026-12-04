@@ -271,7 +271,7 @@ def test_local_retrieval_evaluation_rejects_empty_labels():
 
     with pytest.raises(ValueError):
         evaluate_local_retrieval(
-            [{"question": "motor bearing", "relevant_document_ids": []}],
+            [],
             [{"document_id": "motor", "content": "Motor bearing inspection."}],
         )
 
