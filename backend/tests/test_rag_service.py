@@ -344,3 +344,17 @@ def test_local_bm25_prefers_matching_equipment_type():
         equipment_type="pump",
     )
     assert ranked[0][2] is pump
+
+
+def test_local_bm25_uses_manual_title_for_short_asset_questions():
+    from types import SimpleNamespace
+    from app.rag_service import rank_local_chunks
+
+    bearing_manual = SimpleNamespace(title="Motor bearing inspection manual", filename="bearing-guide.pdf")
+    pump_manual = SimpleNamespace(title="Pump seal service manual", filename="pump-guide.pdf")
+    rows = [
+        (SimpleNamespace(content="Inspect the assembly and record condition."), bearing_manual),
+        (SimpleNamespace(content="Inspect the assembly and record condition."), pump_manual),
+    ]
+    ranked = rank_local_chunks("bearing manual", rows, top_k=2)
+    assert ranked[0][2] is bearing_manual
