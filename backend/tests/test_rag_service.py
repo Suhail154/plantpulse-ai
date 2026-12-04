@@ -199,3 +199,29 @@ def test_local_rag_answer_is_extractive_and_cites_sources(monkeypatch):
     ])
     assert "[S1]" in answer and "[S2]" in answer
     assert "not a confirmed diagnosis" in answer
+
+
+
+def test_local_bm25_retrieval_prefers_motor_bearing_passage():
+    from types import SimpleNamespace
+    from app.rag_service import rank_local_chunks
+
+    bearing_doc = SimpleNamespace(title="Motor service manual")
+    pump_doc = SimpleNamespace(title="Pump service manual")
+    rows = [
+        (SimpleNamespace(content="Inspect motor bearing temperature and vibration. Replace bearing if wear exceeds limits."), bearing_doc),
+        (SimpleNamespace(content="Check pump seal leakage and verify discharge pressure."), pump_doc),
+        (SimpleNamespace(content="Motor lubrication schedule and bearing inspection procedure."), bearing_doc),
+    ]
+    ranked = rank_local_chunks("How do I inspect motor bearings?", rows, top_k=3)
+    assert len(ranked) == 2
+    assert all(row[2] is bearing_doc for row in ranked)
+    assert ranked[0][0] >= ranked[1][0]
+
+
+def test_local_bm25_returns_no_results_for_unmatched_query():
+    from types import SimpleNamespace
+    from app.rag_service import rank_local_chunks
+
+    rows = [(SimpleNamespace(content="Inspect pump seals and discharge pressure."), object())]
+    assert rank_local_chunks("wireless network password", rows, top_k=5) == []
