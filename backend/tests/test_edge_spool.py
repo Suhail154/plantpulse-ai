@@ -1,4 +1,5 @@
 import json
+import pytest
 
 """Regression tests for the persistent edge-side telemetry queue."""
 
