@@ -243,7 +243,7 @@ Content-Type: application/json
 {"sensor_id":"<sensor-uuid>"}
 ```
 
-The response includes a device username (the sensor code) and a randomly generated `one_time_password`. Copy that password immediately into the approved Mosquitto password file; it is never returned by the list endpoint and only its Argon2 hash is stored by PlantPulse. Do not paste it into tickets, source control, or shared logs.
+The response includes a device username, a randomly generated `one_time_password`, and an Ed25519 `device_private_key_pem`. Save the password and private key securely on the edge host immediately. The private key is delivered only once and is never stored by PlantPulse; the database stores only its public key. The password is never returned by the list endpoint and only its Argon2 hash is stored by PlantPulse. Protect the API with HTTPS in any non-local deployment, and never paste either secret into tickets, source control, or shared logs.
 
 For a broker using the secure Compose profile, add the username and set its password interactively on the broker host (the password file is mounted read-only inside the container):
 
@@ -253,7 +253,7 @@ mosquitto_passwd secrets/mosquitto/passwords YOUR_SENSOR_CODE
 
 Paste the one-time password when prompted, then restart/reload Mosquitto using the deployment's approved procedure. The ACL template grants each username write access only to `plantpulse/v1/<username>/telemetry`; keep the username exactly equal to the registered sensor code. Never use the development anonymous broker on a factory network.
 
-The edge publisher defaults its MQTT username to `--sensor-code`. Set the one-time password through `PLANTPULSE_MQTT_PASSWORD` (preferred), save the one-time private key as a protected PEM file, and point `PLANTPULSE_DEVICE_PRIVATE_KEY_FILE` to it. Use TLS CA settings for the secure listener:
+The edge publisher signs every telemetry event with the provisioned Ed25519 private key. The ingestion worker verifies the signature against the registered public key before writing the reading; unsigned or modified payloads are rejected. The signature covers sensor code, event ID, timestamp, value, and unit. The edge publisher defaults its MQTT username to `--sensor-code`. Set the one-time password through `PLANTPULSE_MQTT_PASSWORD` (preferred), save the one-time private key as a protected PEM file, and point `PLANTPULSE_DEVICE_PRIVATE_KEY_FILE` to it. Use TLS CA settings for the secure listener:
 
 ```bash
 export PLANTPULSE_MQTT_PASSWORD='paste-the-one-time-password-securely'
