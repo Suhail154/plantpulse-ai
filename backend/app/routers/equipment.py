@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database import get_db
+from app.audit import record_audit
 from app.models import Equipment, Sensor, User
 from app.routers.auth import get_current_user, require_knowledge_editor
 from app.schemas import EquipmentCreate, EquipmentRead, SensorCreate, SensorRead
@@ -15,6 +16,8 @@ def create_equipment(payload: EquipmentCreate, user: User = Depends(require_know
     equipment = Equipment(factory_id=user.factory_id, **payload.model_dump())
     db.add(equipment)
     try:
+        db.flush()
+        record_audit(db, factory_id=user.factory_id, actor_user_id=user.id, action="equipment.created", resource_type="equipment", resource_id=str(equipment.id), details={"equipment_code": equipment.equipment_code, "equipment_type": equipment.equipment_type.value})
         db.commit()
         db.refresh(equipment)
     except IntegrityError:
@@ -40,6 +43,8 @@ def create_sensor(equipment_id: uuid.UUID, payload: SensorCreate, user: User = D
     sensor = Sensor(equipment_id=equipment_id, **payload.model_dump())
     db.add(sensor)
     try:
+        db.flush()
+        record_audit(db, factory_id=user.factory_id, actor_user_id=user.id, action="sensor.created", resource_type="sensor", resource_id=str(sensor.id), details={"sensor_code": sensor.sensor_code, "equipment_id": str(equipment_id)})
         db.commit()
         db.refresh(sensor)
     except IntegrityError:
