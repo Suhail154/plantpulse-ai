@@ -713,6 +713,73 @@ def test_default_rag_uses_approved_only_and_review_mode_excludes_archived(client
 
 
 
+
+def test_rag_flags_conflicting_values_across_approved_manuals(client, monkeypatch):
+    monkeypatch.setattr(
+        knowledge_ingestion,
+        "create_embeddings",
+        lambda texts: [[1.0, 0.0] for _ in texts],
+    )
+    asset = client.post("/api/v1/equipment", json={
+        "equipment_code": "MTR-CONFLICT-01",
+        "name": "Conflict check motor",
+        "equipment_type": "electric_motor",
+    })
+    assert asset.status_code == 201
+
+    manuals = [
+        (
+            "motor-limit-manual-a.txt",
+            b"Motor bearing temperature limit for MTR-CONFLICT-01 is 80 C. "
+            b"Inspect motor bearing temperature and record the operating limit.",
+        ),
+        (
+            "motor-limit-manual-b.txt",
+            b"Motor bearing temperature limit for MTR-CONFLICT-01 is 90 C. "
+            b"Inspect motor bearing temperature and record the operating limit.",
+        ),
+    ]
+    document_ids = []
+    for filename, content in manuals:
+        uploaded = client.post(
+            "/api/v1/knowledge/documents",
+            data={
+                "title": filename,
+                "equipment_type": "electric_motor",
+                "equipment_code": "MTR-CONFLICT-01",
+            },
+            files={"file": (filename, io.BytesIO(content), "text/plain")},
+        )
+        assert uploaded.status_code == 202
+        assert run_one_ingestion_job(monkeypatch) is True
+        job = client.get(
+            f"/api/v1/knowledge/ingestion-jobs/{uploaded.json()['job_id']}"
+        ).json()
+        assert job["status"] == "succeeded"
+        document_id = job["document_id"]
+        approved = client.post(
+            f"/api/v1/knowledge/documents/{document_id}/review",
+            data={"status": "approved"},
+        )
+        assert approved.status_code == 200
+        document_ids.append(document_id)
+
+    response = client.post(
+        "/api/v1/knowledge/ask",
+        data={
+            "question": "What is the motor bearing temperature limit?",
+            "equipment_type": "electric_motor",
+            "equipment_code": "MTR-CONFLICT-01",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["grounded"] is True
+    cited_ids = {item["document_id"] for item in body["citations"]}
+    assert set(document_ids).issubset(cited_ids)
+    assert "Potential source discrepancy detected" in body["answer"]
+    assert "do not choose, combine, or average" in body["answer"].lower()
+
 def test_review_mode_retrieval_is_restricted_to_maintenance_roles(client, monkeypatch):
     monkeypatch.setattr(
         knowledge_ingestion,
