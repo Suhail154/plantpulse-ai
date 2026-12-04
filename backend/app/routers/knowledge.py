@@ -1,4 +1,6 @@
+import json
 import uuid
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy import func, select
@@ -19,6 +21,7 @@ from app.rag_service import (
     create_embeddings,
     validate_answer_citations,
 )
+from app.rag_evaluation import evaluate_local_retrieval
 
 router = APIRouter(prefix="/knowledge", tags=["maintenance knowledge"])
 
@@ -276,6 +279,27 @@ def download_knowledge_document(document_id: uuid.UUID, user: User = Depends(get
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Stored document is unavailable.") from exc
     return FileResponse(path, media_type=document.content_type, filename=document.filename)
+
+
+@router.get("/evaluation/local")
+def get_local_rag_evaluation(user: User = Depends(get_current_user)):
+    """Return metrics for the checked-in synthetic retrieval fixture, not factory data."""
+    fixture_path = Path(__file__).resolve().parents[2] / "evaluation" / "rag_benchmark.json"
+    try:
+        benchmark = json.loads(fixture_path.read_text(encoding="utf-8"))
+        metrics = evaluate_local_retrieval(
+            benchmark["cases"], benchmark["corpus"], top_k=3
+        )
+    except (OSError, KeyError, ValueError, json.JSONDecodeError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="The local RAG evaluation fixture is unavailable or invalid.",
+        ) from exc
+    return {
+        "benchmark": benchmark.get("description", "Synthetic local retrieval fixture"),
+        "metrics": metrics,
+        "scope": "synthetic_fixture",
+    }
 
 
 @router.post("/ask")
