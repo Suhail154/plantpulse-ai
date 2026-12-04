@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     rag_top_k: int = 5
     rag_min_similarity: float = 0.25
     rag_max_upload_mb: int = 20
+    rag_storage_dir: str = "/var/lib/plantpulse/knowledge"
     rag_worker_poll_seconds: float = 2.0
     rag_worker_max_attempts: int = 3
     overdue_worker_poll_seconds: float = 60.0
