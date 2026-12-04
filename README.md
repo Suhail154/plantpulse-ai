@@ -543,7 +543,9 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M4.4 — JWT authentication, factory-scoped knowledge documents/jobs/RAG, and knowledge-role checks
 - [x] M4.5.1 — factory-scoped equipment, sensors, telemetry, anomaly APIs, and gateway status; MQTT resolves factory ownership from equipment and OPC UA requires a configured factory UUID
 - [x] M4.5.2 — transactional factory-scoped audit trail for factory registration, user creation, equipment/sensor creation, CSV telemetry uploads, knowledge document operations, and anomaly actions
-- [x] M4.5.3 — factory-admin device provisioning, one-time secrets, rotation/revocation, MQTT ingestion enforcement, last-seen tracking, and edge publisher username support\n- [x] M4.5.4 — Ed25519-signed MQTT telemetry, one-time private-key delivery, public-key verification, and key rotation support\n- [ ] M4.5.5 — broker password automation, audit retention/export, key expiry policy, and cross-factory security review
+- [x] M4.5.3 — factory-admin device provisioning, one-time secrets, rotation/revocation, MQTT ingestion enforcement, last-seen tracking, and edge publisher username support 
+- [x] M4.5.4 — Ed25519-signed MQTT telemetry, one-time private-key delivery, public-key verification, and key rotation support 
+- [ ] M4.5.5 — broker password automation, audit retention/export, key expiry policy, and cross-factory security review
 - [ ] M5 — Work orders, analytics, and cloud + factory deployment
 
 ## Safety
