@@ -1,0 +1,40 @@
+{
+  "sensors": [
+    {
+      "sensor_code": "SIM-MOTOR-01-TEMP",
+      "unit": "degC",
+      "baseline": 62.0,
+      "noise_std": 0.35,
+      "drift_per_min": 2.0,
+      "spike_probability": 0.05,
+      "spike_magnitude": 14.0,
+      "broker_username": "SIM-MOTOR-01-TEMP",
+      "broker_password": "SET_FROM_YOUR_DEVICE_PROVISIONING_RESPONSE",
+      "private_key_file": "/secure/plantpulse/SIM-MOTOR-01-TEMP-private.pem"
+    },
+    {
+      "sensor_code": "SIM-MOTOR-01-VIB",
+      "unit": "mm/s",
+      "baseline": 2.4,
+      "noise_std": 0.08,
+      "drift_per_min": 0.25,
+      "spike_probability": 0.05,
+      "spike_magnitude": 4.0,
+      "broker_username": "SIM-MOTOR-01-VIB",
+      "broker_password": "SET_FROM_YOUR_DEVICE_PROVISIONING_RESPONSE",
+      "private_key_file": "/secure/plantpulse/SIM-MOTOR-01-VIB-private.pem"
+    },
+    {
+      "sensor_code": "SIM-PUMP-01-PRESSURE",
+      "unit": "bar",
+      "baseline": 5.2,
+      "noise_std": 0.06,
+      "drift_per_min": 0.12,
+      "spike_probability": 0.04,
+      "spike_magnitude": 1.5,
+      "broker_username": "SIM-PUMP-01-PRESSURE",
+      "broker_password": "SET_FROM_YOUR_DEVICE_PROVISIONING_RESPONSE",
+      "private_key_file": "/secure/plantpulse/SIM-PUMP-01-PRESSURE-private.pem"
+    }
+  ]
+}
