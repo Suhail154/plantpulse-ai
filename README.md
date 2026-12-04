@@ -938,3 +938,14 @@ The frontend opens this stream for signed-in users. Incoming readings dispatch a
 
 The stream is read-only and factory-scoped. It does not issue commands to PLCs or equipment. Validate with a real broker, simulated sensor publisher, multiple factory accounts and a production WebSocket-capable reverse proxy before factory deployment.
 
+### M6.12 — Telemetry stream reliability coverage
+
+Added automated WebSocket tests covering:
+- Valid JWT authentication and delivery of a committed reading with equipment and sensor metadata.
+- Rejection of invalid access tokens.
+- Factory isolation: a connection receives readings from its own factory only.
+
+The tests use an isolated SQLite database and the same authenticated WebSocket route used by the application. Existing MQTT worker tests separately cover signed telemetry persistence, duplicate event handling, credential validation and sensor/unit checks. The frontend CI also verifies the TypeScript build after the WebSocket URL handling fix.
+
+**Not yet covered by an end-to-end hardware test:** a live Mosquitto broker, real edge publisher, API database, WebSocket client and browser running together. Production load, long-disconnect replay, proxy upgrade behavior and multi-factory concurrency still require integration/staging validation.
+
