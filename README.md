@@ -1009,3 +1009,11 @@ After publishing, open the Equipment Health and Live Monitoring pages. Run anoma
 - The simulator does not generate confirmed failures or automatically stop equipment. Anomaly detections remain screening signals; a qualified person must review maintenance actions.
 - This is a repeatable product demonstration aid, not model validation, commissioning, or evidence of predictive accuracy.
 
+### M6.14 — Guided factory demo UI
+
+Added a **Factory demo** workspace page in the React frontend. It provides copyable commands for the synthetic simulator's normal, gradual-degradation and spike scenarios, displays the latest telemetry events received by the authenticated browser telemetry WebSocket, and includes a short demonstration sequence.
+
+The page listens to the same `plantpulse:telemetry` browser event used by equipment health. It does not launch Docker containers or start a simulator process from the browser; the copied command must be run from the repository root in a terminal. This keeps container execution and device credentials outside the web client.
+
+All values remain explicitly labelled as synthetic. Use the Equipment Health page to review the resulting sensor state, then manually run anomaly analysis and human-reviewed triage. The page is a guided demonstration surface, not a real-time control panel or validated predictive-maintenance claim.
+
