@@ -95,20 +95,33 @@ def content_hash(raw: bytes) -> str:
 
 def _client() -> OpenAI:
     if not settings.openai_api_key:
-        raise RuntimeError("RAG is not configured. Set OPENAI_API_KEY in the API environment.")
+        raise RuntimeError("OpenAI RAG is selected but OPENAI_API_KEY is not configured.")
     return OpenAI(api_key=settings.openai_api_key)
 
 
+def _local_embedding(text: str, dimensions: int = 1536) -> list[float]:
+    """Dependency-free signed feature hashing; lexical baseline, not a semantic model."""
+    vector = [0.0] * dimensions
+    tokens = re.findall(r"[a-z0-9_]+", text.lower())
+    for token in tokens:
+        digest = hashlib.sha256(token.encode("utf-8")).digest()
+        index = int.from_bytes(digest[:4], "big") % dimensions
+        vector[index] += 1.0 if digest[4] & 1 else -1.0
+    norm = math.sqrt(sum(value * value for value in vector))
+    return [value / norm for value in vector] if norm else vector
+
+
 def create_embeddings(texts: list[str]) -> list[list[float]]:
-    """Embed in bounded batches so large manuals do not exceed provider request limits."""
+    """Use free local feature hashing by default; OpenAI is explicit opt-in."""
+    if settings.rag_provider == "local":
+        return [_local_embedding(text) for text in texts]
+    if settings.rag_provider != "openai":
+        raise RuntimeError("RAG_PROVIDER must be either 'local' or 'openai'.")
     client = _client()
     embeddings: list[list[float]] = []
     for offset in range(0, len(texts), 64):
         batch = texts[offset:offset + 64]
-        response = client.embeddings.create(
-            model=settings.rag_embedding_model,
-            input=batch,
-        )
+        response = client.embeddings.create(model=settings.rag_embedding_model, input=batch)
         ordered = sorted(response.data, key=lambda item: item.index)
         if len(ordered) != len(batch):
             raise RuntimeError("Embedding provider returned an incomplete batch.")
@@ -132,6 +145,22 @@ def cosine_similarity(left: list[float], right: list[float]) -> float:
 
 
 def answer_with_sources(question: str, context_blocks: list[dict]) -> str:
+    if settings.rag_provider == "local":
+        selected = context_blocks[:3]
+        if not selected:
+            return "I could not find supporting maintenance-manual excerpts."
+        excerpts = "\\n\\n".join(
+            f"- {block['content'].strip()} [{block['citation']}]"
+            for block in selected
+        )
+        return (
+            "I found these potentially relevant passages in the uploaded maintenance documents. "
+            "They are excerpts, not a confirmed diagnosis or a substitute for the equipment-specific procedure:\\n"
+            f"{excerpts}\\n\\n"
+            "A qualified maintenance person should verify applicability, equipment state, and safety requirements."
+        )
+    if settings.rag_provider != "openai":
+        raise RuntimeError("RAG_PROVIDER must be either 'local' or 'openai'.")
     context = "\n\n".join(
         f"[{block['citation']}] {block['content']}" for block in context_blocks
     )
