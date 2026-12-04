@@ -35,6 +35,7 @@ if settings.app_env == "production" and (
     raise RuntimeError("JWT_SECRET_KEY must be set to a unique secret in production.")
 
 app = FastAPI(
+    telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False},
     title=settings.app_name,
     version="1.0.0",
     docs_url=None if settings.app_env == "production" else "/docs",
