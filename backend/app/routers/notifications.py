@@ -1,4 +1,3 @@
-import re
 import uuid
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -106,7 +105,13 @@ class NotificationPreferenceUpdate(BaseModel):
 
 
 def _validate_clock(value: str | None) -> None:
-    if value is not None and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\\d", value):
+    if value is None:
+        return
+    try:
+        parsed = datetime.strptime(value, "%H:%M")
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Quiet-hour values must use HH:MM 24-hour time.")
+    if parsed.strftime("%H:%M") != value:
         raise HTTPException(status_code=422, detail="Quiet-hour values must use HH:MM 24-hour time.")
 
 
