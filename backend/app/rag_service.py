@@ -249,6 +249,14 @@ def _search_tokens(text: str) -> list[str]:
     return normalized
 
 
+def _contains_token_phrase(tokens: list[str], phrase: list[str]) -> bool:
+    """Return true when a normalized token phrase occurs contiguously."""
+    if not phrase or len(phrase) > len(tokens):
+        return False
+    width = len(phrase)
+    return any(tokens[index:index + width] == phrase for index in range(len(tokens) - width + 1))
+
+
 def rank_local_chunks(
     question: str,
     rows: list[tuple],
@@ -256,8 +264,9 @@ def rank_local_chunks(
     equipment_type: str | None = None,
     equipment_code: str | None = None,
 ) -> list[tuple[float, object, object]]:
-    """Rank chunks with offline BM25 and small, explicit equipment metadata boosts."""
-    query_terms = set(_search_tokens(question))
+    """Rank chunks with offline BM25, phrase evidence, and explicit equipment boosts."""
+    query_tokens = _search_tokens(question)
+    query_terms = set(query_tokens)
     if not query_terms or not rows or top_k < 1:
         return []
     documents = [
@@ -296,9 +305,20 @@ def rank_local_chunks(
         # This is a lexical evidence gate, not a probability or correctness score.
         if matched_terms / len(query_terms) < 0.25:
             continue
-        # Prefer explicitly scoped manuals when the user selected an asset.
-        # Generic documents remain eligible as fallbacks, but are not boosted.
+        # Prefer passages that preserve a multi-token query phrase, then titles
+        # that identify that phrase. These are ranking boosts, not confidence.
         if score > 0:
+            content_tokens = _search_tokens(chunk.content)
+            title_tokens = _search_tokens(" ".join(filter(None, [
+                getattr(document, "title", None),
+                getattr(document, "filename", None),
+            ])))
+            if len(query_tokens) >= 2 and _contains_token_phrase(content_tokens, query_tokens):
+                score *= 1.25
+            elif len(query_tokens) >= 2 and _contains_token_phrase(title_tokens, query_tokens):
+                score *= 1.10
+            # Prefer explicitly scoped manuals when the user selected an asset.
+            # Generic documents remain eligible as fallbacks, but are not boosted.
             if equipment_code and getattr(document, "equipment_code", None) == equipment_code:
                 score *= 1.5
             elif equipment_type and getattr(document, "equipment_type", None) == equipment_type:
