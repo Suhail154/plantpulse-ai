@@ -26,8 +26,19 @@ This checklist distinguishes code-level checks from tasks that require an actual
 - [x] Local preview release notes document included capabilities and limitations.
 - [x] Release-candidate verification evidence recorded: backend + PostgreSQL/pgvector run `47414037396`; frontend build run `47412600430`; production Compose config/build run `47413856360`; local Compose smoke run `47414037507`.
 - [x] Local Compose smoke test passed: GitHub Actions run `47414037507` on commit `b93e7bcaebc34d5ddfffbbd0339374614f469629`.
-- [ ] Run the complete latest CI matrix after the final release-candidate commit and record the run URLs.
-- [ ] Run the production Docker Compose configuration validation on the target host.
+- [x] Release-candidate CI evidence recorded below; backend, PostgreSQL/pgvector, frontend build, local Compose smoke, production Compose validation and both production image builds passed on the latest relevant code/config commits.
+- [ ] Run the production Docker Compose configuration validation on the target host (CI validates the checked-in config; no target host is provisioned).
+
+## CI evidence for local preview candidate
+
+| Workflow | Run ID | Result | Commit |
+|---|---:|---|---|
+| Backend tests + PostgreSQL/pgvector integration | `47414037396` | Passed | `b93e7bcaebc34d5ddfffbbd0339374614f469629` |
+| Frontend TypeScript/Vite build | `47412600430` | Passed | `14fdd83411304d8102463c6c54ee82b5cb012b9a` |
+| Local Compose black-box smoke test | `47414037507` | Passed | `b93e7bcaebc34d5ddfffbbd0339374614f469629` |
+| Production Compose config, backup-script syntax and backend/frontend image builds | `47414430772` | Passed | `63ad9cbc4776d5ac6d0e413aee87bda82bc9b4e4` |
+
+Earlier local Compose smoke attempts exposed two defects (the plain PostgreSQL image lacked pgvector, and PostgreSQL insert rowcount was not reliable). Both were corrected; the successful smoke run above exercised API readiness, registration, equipment/sensor creation, CSV ingestion, work-order creation and equipment-context retrieval using synthetic records. This is CI evidence for a local preview, not a production deployment or factory acceptance.
 
 ## 2. Security and identity — deployment blockers
 
