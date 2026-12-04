@@ -96,10 +96,17 @@ class AnomalyEvent(Base):
 
 class KnowledgeDocument(Base):
     __tablename__ = "knowledge_documents"
+    __table_args__ = (
+        UniqueConstraint("document_series_id", "version_number", name="uq_knowledge_document_series_version"),
+        Index("ix_knowledge_documents_current", "document_series_id", "is_current"),
+    )
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     title: Mapped[str] = mapped_column(String(240), nullable=False)
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
     content_sha256: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    document_series_id: Mapped[uuid.UUID] = mapped_column(default=uuid.uuid4, nullable=False, index=True)
+    version_number: Mapped[int] = mapped_column(default=1, nullable=False)
+    is_current: Mapped[bool] = mapped_column(default=True, nullable=False)
     content_type: Mapped[str] = mapped_column(String(100), nullable=False)
     equipment_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
     equipment_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -160,6 +167,9 @@ class KnowledgeIngestionJob(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     document_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("knowledge_documents.id", ondelete="SET NULL"), nullable=True
+    )
+    supersedes_document_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("knowledge_documents.id", ondelete="SET NULL"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
