@@ -106,7 +106,7 @@ class NotificationPreferenceUpdate(BaseModel):
 
 
 def _validate_clock(value: str | None) -> None:
-    if value is not None and not re.fullmatch(r"(?:[01]\\d|2[0-3]):[0-5]\\d", value):
+    if value is not None and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\\d", value):
         raise HTTPException(status_code=422, detail="Quiet-hour values must use HH:MM 24-hour time.")
 
 
