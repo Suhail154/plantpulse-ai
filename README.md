@@ -4,9 +4,9 @@ Industrial monitoring and predictive maintenance for electric motors and pumps.
 
 **Detect problems early. Understand failures. Reduce downtime.**
 
-## Current milestone: M2.3 — Read-only OPC UA gateway
+## Current milestone: M3 — Explainable baseline anomaly detection
 
-PlantPulse accepts CSV telemetry, MQTT messages, and read-only OPC UA node values. MQTT and OPC UA readings share validation and event-ID deduplication before storage in PostgreSQL. M2.2 adds secure MQTT deployment and edge buffering; M2.3 adds configurable OPC UA polling and gateway connectivity status.
+PlantPulse accepts CSV, MQTT, and read-only OPC UA telemetry. M3 adds an explainable rolling robust-statistics detector for unusual sensor readings, persistent alerts, and an acknowledgement workflow. It is an anomaly-screening baseline, not a validated failure predictor.
 
 ## Run locally (development)
 
@@ -231,6 +231,80 @@ The gateway refuses to start with `APP_ENV=production` unless `OPCUA_SECURITY_ST
 - Unit tests cover mapping validation, numeric/timestamp checks, and read-only polling behavior. A live OPC UA server + PostgreSQL end-to-end test and vendor-specific commissioning remain required.
 - This gateway is a polling collector, not a complete OPC UA subscription/alarm/history implementation. Sampling rate, deadband, server limits, and data quality must be validated with the plant.
 
+## M3 anomaly detection (explainable baseline)
+
+M3 introduces a transparent, univariate detector for each registered sensor. It compares each reading with a rolling window of **earlier readings only**. It uses the rolling median as the baseline center and a robust scale derived from median absolute deviation (MAD), with an interquartile-range fallback for stable or quantized signals.
+
+Default behavior:
+- Minimum history: 20 earlier readings before a point can be scored.
+- Rolling baseline window: latest 200 earlier readings.
+- Alert threshold: robust z-score >= 3.5.
+- Severity: `warning` at the configured threshold; `critical` at score >= 5.
+- Analysis lookback: 30 days by default, maximum 365 days.
+- A maximum of 50,000 readings is examined per analysis request.
+- Each reading can create at most one alert. Re-running analysis does not create duplicate alerts.
+- Alerts store observed value, baseline median, scale, score, threshold, severity, status, and timestamp.
+
+### Run analysis
+
+After collecting enough readings for a sensor, call:
+
+```http
+POST /api/v1/equipment/{equipment_id}/anomalies/analyze
+```
+
+Optional query parameters:
+
+```text
+lookback_days=30
+minimum_baseline_points=20
+baseline_window=200
+threshold=3.5
+```
+
+Example:
+
+```bash
+curl -X POST "http://localhost:8000/api/v1/equipment/YOUR-EQUIPMENT-UUID/anomalies/analyze?lookback_days=30&minimum_baseline_points=20&baseline_window=200&threshold=3.5"
+```
+
+The response includes readings examined, sensors examined, and newly created anomaly count. If the sensor has fewer than the required number of earlier readings, those early points are not scored.
+
+### View and acknowledge alerts
+
+List the latest alerts:
+
+```http
+GET /api/v1/equipment/{equipment_id}/anomalies
+```
+
+Filter open alerts:
+
+```http
+GET /api/v1/equipment/{equipment_id}/anomalies?status=open
+```
+
+Acknowledge an alert after a maintenance engineer has reviewed it:
+
+```http
+POST /api/v1/anomalies/{anomaly_id}/acknowledge
+```
+
+Acknowledgement records workflow status only; it does not mean the equipment fault has been confirmed or repaired.
+
+### How to interpret a score
+
+The robust z-score expresses how far a reading is from the historical median in robust scale units. For example, a score of 5 means the observation is five robust scale units from the median. It is not a probability of failure and must not be interpreted as a remaining-useful-life estimate.
+
+### Important limitations
+
+- The current detector is univariate: it evaluates each sensor independently.
+- It does not understand operating modes, load, speed, ambient temperature, maintenance events, or correlated sensor behavior.
+- A statistical outlier is not automatically a machine fault. Start/stop events, process changes, sensor calibration, and bad wiring can also cause outliers.
+- Baseline quality depends on representative, correctly timestamped data. Synthetic sample data is useful for pipeline tests only.
+- Thresholds and minimum history are configurable and must be validated for each sensor type and operating context with maintenance engineers.
+- It does not predict a failure date, diagnose a root cause, or send machine-control commands.
+
 ## CSV telemetry remains supported
 
 Required CSV columns:
@@ -278,7 +352,7 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M2.1 — MQTT broker, QoS 1 ingestion worker, and edge publisher example
 - [x] M2.2 — TLS/authentication configuration, per-device ACL template, durable edge spool, and spool tests
 - [x] M2.3 — OPC-UA read-only polling gateway and connectivity status API (live server commissioning pending)
-- [ ] M3 — Baseline anomaly detection for motors and pumps
+- [x] M3 — Explainable rolling robust-statistics anomaly detection, persistent alerts, and acknowledgement API (equipment-specific validation pending)
 - [ ] M4 — Maintenance knowledge base and cited RAG assistant
 - [ ] M5 — Work orders, analytics, and cloud + factory deployment
 
