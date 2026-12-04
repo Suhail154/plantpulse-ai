@@ -1,0 +1,143 @@
+import json
+import logging
+import math
+import time
+from datetime import datetime, timezone
+
+import paho.mqtt.client as mqtt
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.database import SessionLocal
+from app.models import Sensor, SensorReading
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+logger = logging.getLogger("plantpulse.mqtt")
+
+
+def parse_timestamp(value: str) -> datetime:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("timestamp is required")
+    normalized = value.strip()
+    if normalized.endswith("Z"):
+        normalized = normalized[:-1] + "+00:00"
+    parsed = datetime.fromisoformat(normalized)
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError("timestamp must include a timezone")
+    return parsed.astimezone(timezone.utc)
+
+
+def persist_message(topic: str, payload: dict) -> bool:
+    parts = topic.split("/")
+    if len(parts) != 4 or parts[0:2] != ["plantpulse", "v1"] or parts[3] != "telemetry":
+        raise ValueError("topic must match plantpulse/v1/{sensor_code}/telemetry")
+    sensor_code = parts[2]
+    event_id = payload.get("event_id")
+    unit = payload.get("unit")
+    if not isinstance(event_id, str) or not event_id.strip() or len(event_id) > 100:
+        raise ValueError("event_id must be a non-empty string up to 100 characters")
+    if not isinstance(unit, str) or not unit.strip() or len(unit) > 32:
+        raise ValueError("unit must be a non-empty string up to 32 characters")
+
+    recorded_at = parse_timestamp(payload.get("timestamp"))
+    try:
+        value = float(payload.get("value"))
+    except (TypeError, ValueError):
+        raise ValueError("value must be numeric")
+    if not math.isfinite(value):
+        raise ValueError("value must be finite")
+
+    with SessionLocal() as db:
+        sensor = db.scalar(select(Sensor).where(Sensor.sensor_code == sensor_code))
+        if sensor is None:
+            raise ValueError(f"unknown sensor_code: {sensor_code}")
+        if unit != sensor.unit:
+            raise ValueError(f"unit mismatch: expected {sensor.unit}, received {unit}")
+
+        row = {
+            "event_id": event_id.strip(),
+            "sensor_id": sensor.id,
+            "recorded_at": recorded_at,
+            "value": value,
+            "unit": unit,
+            "source": "mqtt",
+        }
+        dialect = db.bind.dialect.name
+        if dialect == "postgresql":
+            statement = pg_insert(SensorReading).values(**row).on_conflict_do_nothing(
+                index_elements=["event_id"]
+            )
+        elif dialect == "sqlite":
+            statement = sqlite_insert(SensorReading).values(**row).on_conflict_do_nothing(
+                index_elements=["event_id"]
+            )
+        else:
+            raise RuntimeError(f"unsupported database dialect: {dialect}")
+        result = db.execute(statement)
+        db.commit()
+        return (result.rowcount or 0) == 1
+
+
+def on_connect(client, userdata, flags, reason_code, properties):
+    if getattr(reason_code, "is_failure", False):
+        logger.error("MQTT connection refused: %s", reason_code)
+        return
+    logger.info("Connected to MQTT broker; subscribing to %s", settings.mqtt_topic)
+    result, _ = client.subscribe(settings.mqtt_topic, qos=1)
+    if result != mqtt.MQTT_ERR_SUCCESS:
+        logger.error("Failed to subscribe; MQTT result=%s", result)
+        client.disconnect()
+
+
+def on_message(client, userdata, message):
+    try:
+        payload = json.loads(message.payload.decode("utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError("JSON payload must be an object")
+        inserted = persist_message(message.topic, payload)
+        logger.info(
+            "Processed MQTT event topic=%s event_id=%s inserted=%s",
+            message.topic,
+            payload.get("event_id"),
+            inserted,
+        )
+        client.ack(message.mid, message.qos)
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        logger.warning("Rejected MQTT message topic=%s reason=%s", message.topic, exc)
+        # Invalid messages are acknowledged to avoid an endless poison-message loop.
+        client.ack(message.mid, message.qos)
+    except Exception:
+        logger.exception("Transient telemetry processing failure; disconnecting for redelivery")
+        # With manual acknowledgement enabled, the unacknowledged QoS 1 message
+        # can be redelivered when the persistent client session reconnects.
+        client.disconnect()
+
+
+def main():
+    client = mqtt.Client(
+        callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+        client_id=settings.mqtt_client_id,
+        protocol=mqtt.MQTTv311,
+        manual_ack=True,
+    )
+    client.on_connect = on_connect
+    client.on_message = on_message
+    client.reconnect_delay_set(min_delay=1, max_delay=30)
+    while True:
+        try:
+            logger.info("Connecting to MQTT broker %s:%s", settings.mqtt_host, settings.mqtt_port)
+            client.connect(settings.mqtt_host, settings.mqtt_port, settings.mqtt_keepalive)
+            client.loop_forever(retry_first_connection=True)
+        except Exception:
+            logger.exception("MQTT worker connection failed; retrying in 5 seconds")
+            time.sleep(5)
+
+
+if __name__ == "__main__":
+    main()
