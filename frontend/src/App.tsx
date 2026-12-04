@@ -140,6 +140,28 @@ function App() {
     };
   },[user?.user_id]);
 
+
+  useEffect(()=>{
+    if(!user?.user_id)return;
+    let stopped=false;let socket:WebSocket|null=null;let timer:number|undefined;let delay=1000;
+    let since=new Date(Date.now()-30000).toISOString();
+    const base=(import.meta.env.VITE_API_URL||"http://localhost:8000/api/v1").replace(/\\/$/,"");
+    const url=base.replace(/^http:/,"ws:").replace(/^https:/,"wss:")+"/notifications/telemetry-stream";
+    const connect=()=>{
+      if(stopped||!getToken())return;
+      socket=new WebSocket(url);
+      socket.onopen=()=>{const token=getToken();if(token)socket?.send(JSON.stringify({access_token:token,since}));else socket?.close(4401);};
+      socket.onmessage=(event)=>{
+        try{const frame=JSON.parse(event.data);if(frame.type==="ready"){delay=1000;return;}if(frame.type==="telemetry"&&frame.data){since=frame.data.ingested_at;window.dispatchEvent(new CustomEvent("plantpulse:telemetry",{detail:frame.data}));}}
+        catch{/* Ignore malformed telemetry frames. */}
+      };
+      socket.onerror=()=>socket?.close();
+      socket.onclose=()=>{if(stopped)return;timer=window.setTimeout(connect,delay);delay=Math.min(delay*2,30000);};
+    };
+    connect();
+    return()=>{stopped=true;if(timer!==undefined)window.clearTimeout(timer);socket?.close(1000,"Workspace closed");};
+  },[user?.user_id]);
+
   async function refresh(){await load();}
   async function markRead(id:string){try{await api(`/notifications/${id}/read`,{method:"POST"});await refresh();}catch(e){setError(e instanceof Error?e.message:"Unable to update notification.");}}
   async function markAll(){try{await api("/notifications/read-all",{method:"POST"});await refresh();}catch(e){setError(e instanceof Error?e.message:"Unable to update notifications.");}}
