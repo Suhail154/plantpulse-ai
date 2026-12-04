@@ -20,7 +20,8 @@ This checklist distinguishes code-level checks from tasks that require an actual
 - [x] Docker Compose API health checks use dependency readiness (database and document storage), not only process liveness.
 - [x] Production Compose mounts a shared persistent knowledge-document volume into the API and ingestion worker.
 - [x] A helper archives the production knowledge volume and writes a SHA-256 checksum.
-- [ ] Validate a knowledge-volume restore on a separate test deployment and move backups off-host encrypted.
+- [x] Automated disposable restore checks verify a synthetic PostgreSQL/pgvector backup and a synthetic knowledge-volume archive/restore in CI.
+- [ ] Validate a complete application restore on a separate test deployment and move real backups off-host encrypted.
 - [x] Both local and production PostgreSQL services use a pgvector-enabled PostgreSQL 16 image.
 - [x] Disposable local Compose smoke-test workflow and black-box API test script exist.
 - [x] Free scheduled Python and frontend dependency audits are configured; weekly Dependabot updates cover pip, npm and GitHub Actions.
