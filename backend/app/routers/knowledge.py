@@ -14,7 +14,6 @@ from fastapi.responses import FileResponse
 from app.rag_service import (
     answer_with_sources,
     content_hash,
-    find_potential_source_conflicts,
     cosine_similarity,
     rank_local_chunks,
     create_embeddings,
