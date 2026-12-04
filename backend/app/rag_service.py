@@ -298,7 +298,7 @@ def answer_with_sources(question: str, context_blocks: list[dict]) -> str:
             )
             conflict_note = (
                 "\n\nPotential source discrepancy detected: " + labels + ". "
-                "This automated flag may be a false positive. Do not choose, combine, or average these values; "
+                "This automated flag may be a false positive. do not choose, combine, or average these values; "
                 "ask the equipment owner or manufacturer to confirm the currently approved limit."
             )
         return (
