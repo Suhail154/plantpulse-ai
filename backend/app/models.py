@@ -466,7 +466,7 @@ class Notification(Base):
         Index("ix_notifications_factory_recipient_created", "factory_id", "recipient_user_id", "created_at"),
         Index("ix_notifications_factory_recipient_read", "factory_id", "recipient_user_id", "is_read"),
         Index("uq_notifications_overdue_recipient_resource", "factory_id", "recipient_user_id", "resource_type", "resource_id", unique=True, postgresql_where=text("event_type = 'work_order.overdue'"), sqlite_where=text("event_type = 'work_order.overdue'")),
-        Index("uq_notifications_sla_breach_once", "factory_id", "recipient_user_id", "resource_type", "resource_id", "event_type", unique=True, postgresql_where=text("event_type IN ('work_order.sla_response_breached', 'work_order.sla_resolution_breached')"), sqlite_where=text("event_type IN ('work_order.sla_response_breached', 'work_order.sla_resolution_breached')")),
+        Index("uq_notifications_sla_breach_once", "factory_id", "recipient_user_id", "resource_type", "resource_id", "event_type", unique=True, postgresql_where=text("event_type IN ('work_order.sla_response_breached', 'work_order.sla_resolution_breached', 'work_order.sla_escalated')"), sqlite_where=text("event_type IN ('work_order.sla_response_breached', 'work_order.sla_resolution_breached')")),
     )
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
