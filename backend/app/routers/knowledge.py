@@ -148,13 +148,29 @@ def ask_maintenance_question(
             (KnowledgeDocument.equipment_type == equipment_type)
             | (KnowledgeDocument.equipment_type.is_(None))
         )
-    candidates = db.execute(statement).all()
-    ranked = []
-    for chunk, document in candidates:
-        similarity = cosine_similarity(query_vector, chunk.embedding)
-        ranked.append((similarity, chunk, document))
-    ranked.sort(key=lambda item: item[0], reverse=True)
-    selected = [item for item in ranked[:settings.rag_top_k] if item[0] >= settings.rag_min_similarity]
+    if db.get_bind().dialect.name == "postgresql":
+        # pgvector performs top-K similarity search inside PostgreSQL and can use HNSW.
+        distance = KnowledgeChunk.embedding.cosine_distance(query_vector)
+        vector_rows = db.execute(
+            statement.add_columns(distance.label("cosine_distance"))
+            .order_by(distance)
+            .limit(settings.rag_top_k)
+        ).all()
+        selected = [
+            (1.0 - row.cosine_distance, row.KnowledgeChunk, row.KnowledgeDocument)
+            for row in vector_rows
+            if row.cosine_distance is not None
+            and (1.0 - row.cosine_distance) >= settings.rag_min_similarity
+        ]
+    else:
+        # SQLite is retained for fast isolated unit tests; production uses pgvector.
+        candidates = db.execute(statement).all()
+        ranked = []
+        for chunk, document in candidates:
+            similarity = cosine_similarity(query_vector, chunk.embedding)
+            ranked.append((similarity, chunk, document))
+        ranked.sort(key=lambda item: item[0], reverse=True)
+        selected = [item for item in ranked[:settings.rag_top_k] if item[0] >= settings.rag_min_similarity]
 
     if not selected:
         return {
