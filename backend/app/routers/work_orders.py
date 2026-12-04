@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.audit import record_audit
 from app.database import get_db
-from app.models import Equipment, User, WorkOrder, WorkOrderPartReservation
+from app.models import Equipment, User, WorkOrder, WorkOrderPartReservation, WorkOrderSLAPolicy
 from app.routers.auth import get_current_user, require_knowledge_editor
 from app.routers.notifications import create_notification
 
@@ -75,6 +75,11 @@ def _response(order: WorkOrder) -> dict:
         "priority": order.priority,
         "status": order.status,
         "due_at": order.due_at,
+        "sla_response_due_at": order.sla_response_due_at,
+        "sla_resolution_due_at": order.sla_resolution_due_at,
+        "first_response_at": order.first_response_at,
+        "response_sla_status": ("met" if order.first_response_at and order.sla_response_due_at and order.first_response_at <= order.sla_response_due_at else "breached" if order.first_response_at and order.sla_response_due_at else "pending"),
+        "resolution_sla_status": ("met" if order.completed_at and order.sla_resolution_due_at and order.completed_at <= order.sla_resolution_due_at else "breached" if order.completed_at and order.sla_resolution_due_at else "pending"),
         "started_at": order.started_at,
         "completed_at": order.completed_at,
         "created_at": order.created_at,
@@ -104,6 +109,16 @@ def create_work_order(
     if equipment is None:
         raise HTTPException(status_code=404, detail="Equipment not found.")
     _validate_assignee(db, user.factory_id, payload.assigned_to_user_id)
+    policy = db.scalar(select(WorkOrderSLAPolicy).where(
+        WorkOrderSLAPolicy.factory_id == user.factory_id,
+        WorkOrderSLAPolicy.priority == payload.priority,
+    ))
+    defaults = {"critical": (15, 240), "high": (60, 480), "medium": (240, 1440), "low": (480, 4320)}
+    response_minutes, resolution_minutes = (
+        (policy.response_minutes, policy.resolution_minutes)
+        if policy else defaults[payload.priority]
+    )
+    created_time = datetime.now(timezone.utc)
     order = WorkOrder(
         factory_id=user.factory_id,
         equipment_id=equipment.id,
@@ -114,6 +129,8 @@ def create_work_order(
         priority=payload.priority,
         status="assigned" if payload.assigned_to_user_id else "open",
         due_at=payload.due_at,
+        sla_response_due_at=created_time + __import__("datetime").timedelta(minutes=response_minutes),
+        sla_resolution_due_at=created_time + __import__("datetime").timedelta(minutes=resolution_minutes),
     )
     db.add(order)
     db.flush()
@@ -211,6 +228,8 @@ def update_work_order(
         order.status = next_status
         if next_status == "in_progress" and order.started_at is None:
             order.started_at = datetime.now(timezone.utc)
+            if order.first_response_at is None:
+                order.first_response_at = order.started_at
         if next_status == "completed":
             order.completed_at = datetime.now(timezone.utc)
     elif "assigned_to_user_id" in changes and changes["assigned_to_user_id"] is not None and order.status == "open":
