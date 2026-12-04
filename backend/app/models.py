@@ -1,7 +1,7 @@
 import enum
 import uuid
 from datetime import datetime
-from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Index, JSON, LargeBinary, String, UniqueConstraint, func, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Enum, Float, ForeignKey, Index, JSON, LargeBinary, Numeric, String, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
 from pgvector.sqlalchemy import Vector
@@ -225,6 +225,63 @@ class KnowledgeIngestionJob(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+
+
+class PartInventory(Base):
+    __tablename__ = "part_inventory"
+    __table_args__ = (
+        UniqueConstraint("factory_id", "part_number", name="uq_part_inventory_factory_number"),
+        CheckConstraint("quantity_on_hand >= 0", name="ck_part_inventory_nonnegative_stock"),
+        CheckConstraint("unit_cost >= 0", name="ck_part_inventory_nonnegative_cost"),
+        Index("ix_part_inventory_factory_name", "factory_id", "name"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
+    part_number: Mapped[str] = mapped_column(String(80), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    unit: Mapped[str] = mapped_column(String(24), nullable=False, default="each")
+    quantity_on_hand: Mapped[float] = mapped_column(Numeric(14, 3), nullable=False, default=0)
+    unit_cost: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class WorkOrderPartUsage(Base):
+    __tablename__ = "work_order_part_usage"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="ck_work_order_part_quantity_positive"),
+        CheckConstraint("unit_cost_snapshot >= 0", name="ck_work_order_part_cost_nonnegative"),
+        Index("ix_work_order_part_usage_factory_order", "factory_id", "work_order_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
+    work_order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("work_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    part_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("part_inventory.id", ondelete="RESTRICT"), nullable=False, index=True)
+    quantity: Mapped[float] = mapped_column(Numeric(14, 3), nullable=False)
+    unit_cost_snapshot: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    notes: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    recorded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WorkOrderLaborEntry(Base):
+    __tablename__ = "work_order_labor_entries"
+    __table_args__ = (
+        CheckConstraint("hours > 0", name="ck_work_order_labor_hours_positive"),
+        CheckConstraint("hourly_rate >= 0", name="ck_work_order_labor_rate_nonnegative"),
+        Index("ix_work_order_labor_factory_order", "factory_id", "work_order_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
+    work_order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("work_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    technician_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
+    hours: Mapped[float] = mapped_column(Numeric(8, 2), nullable=False)
+    hourly_rate: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    notes: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    recorded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    performed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class WorkOrder(Base):
