@@ -16,11 +16,11 @@ locals {
         { name = "MQTT_TLS_ENABLED", value = "true" },
         { name = "MQTT_CLIENT_ID", value = "${local.name}-telemetry-ingestor" }
       ]
-      secrets = [
-        { name = "MQTT_USERNAME", valueFrom = var.mqtt_username_parameter_arn },
-        { name = "MQTT_PASSWORD", valueFrom = var.mqtt_password_parameter_arn },
-        { name = "MQTT_TLS_CA_PEM", valueFrom = var.mqtt_ca_pem_parameter_arn }
-      ]
+      secrets = concat(
+        var.mqtt_username_parameter_arn == "" ? [] : [{ name = "MQTT_USERNAME", valueFrom = var.mqtt_username_parameter_arn }],
+        var.mqtt_password_parameter_arn == "" ? [] : [{ name = "MQTT_PASSWORD", valueFrom = var.mqtt_password_parameter_arn }],
+        var.mqtt_ca_pem_parameter_arn == "" ? [] : [{ name = "MQTT_TLS_CA_PEM", valueFrom = var.mqtt_ca_pem_parameter_arn }]
+      )
     }
     "knowledge-ingestion-worker" = {
       command = ["python", "-m", "app.knowledge_ingestion"]
