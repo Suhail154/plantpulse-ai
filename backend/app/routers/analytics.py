@@ -141,16 +141,27 @@ def equipment_health(user: User = Depends(get_current_user), db: Session = Depen
         }}
 
     equipment_ids = [item.id for item in equipment_rows]
+    ranked_readings = (
+        select(
+            SensorReading.sensor_id.label("sensor_id"),
+            SensorReading.value.label("value"),
+            SensorReading.recorded_at.label("recorded_at"),
+            SensorReading.source.label("source"),
+            func.row_number().over(
+                partition_by=SensorReading.sensor_id,
+                order_by=(SensorReading.recorded_at.desc(), SensorReading.id.desc()),
+            ).label("row_num"),
+        )
+        .subquery()
+    )
     latest_readings = db.execute(
         select(Sensor.equipment_id, Sensor.id, Sensor.sensor_code, Sensor.measurement_type,
-               Sensor.unit, SensorReading.value, SensorReading.recorded_at, SensorReading.source)
-        .join(SensorReading, SensorReading.sensor_id == Sensor.id)
-        .where(Sensor.equipment_id.in_(equipment_ids))
-        .order_by(Sensor.equipment_id, Sensor.sensor_code, SensorReading.recorded_at.desc())
+               Sensor.unit, ranked_readings.c.value, ranked_readings.c.recorded_at,
+               ranked_readings.c.source)
+        .join(ranked_readings, ranked_readings.c.sensor_id == Sensor.id)
+        .where(Sensor.equipment_id.in_(equipment_ids), ranked_readings.c.row_num == 1)
     ).all()
-    latest_by_sensor = {}
-    for row in latest_readings:
-        latest_by_sensor.setdefault(row.id, row)
+    latest_by_sensor = {row.id: row for row in latest_readings}
 
     anomaly_rows = db.execute(
         select(Sensor.equipment_id, AnomalyEvent.severity, func.count(AnomalyEvent.id))
