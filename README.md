@@ -898,3 +898,18 @@ A new **Equipment health** workspace combines current factory-scoped operational
 The new `GET /api/v1/analytics/equipment-health` endpoint returns a factory-scoped summary and one item per registered asset. Latest readings are selected with a database window query rather than loading full telemetry history. The dashboard does not invent thresholds or a numeric health score.
 
 Interpretation limits: **attention** is triggered by open downtime, critical/high anomaly detections, overdue work orders or calendar PM due dates. **Monitoring** means there are open anomalies or work orders without an attention trigger. **Normal** means no such recorded triggers are present; it does not certify safe operation. **No telemetry** means the asset has no stored sensor readings. Runtime-hour PM due status is not included in this overview. The view is operational triage, not a validated ML health score, failure probability or remaining-useful-life estimate.
+
+
+### M6.9 — Live operations refresh and telemetry freshness
+
+The equipment health workspace now refreshes automatically every 15 seconds while its browser tab is visible. Operators can pause automatic refresh, refresh manually, and choose a sensor freshness threshold (1 minute, 5 minutes, 15 minutes or 1 hour).
+
+The factory-scoped equipment health API accepts `stale_after_seconds` (30–86,400 seconds) and reports:
+- Sensor readings older than the selected freshness threshold.
+- Sensors that have never reported a reading, counted as stale/missing.
+- OPC UA gateway last-read time and stale/disconnected state.
+- Factory summary count of stale or missing sensors.
+
+Equipment detail trend charts now offer 1-hour, 6-hour, 24-hour and 7-day filters over the most recent 500 readings already loaded for that asset.
+
+**Delivery boundary:** this milestone uses authenticated HTTP polling, not WebSockets or broker push. It is near-real-time dashboard refresh (up to roughly one polling interval plus request time), not instantaneous streaming. MQTT ingestion continues independently. Browser notification delivery and a cross-process event bus/WebSocket service remain future work. A gateway is marked stale using the same selected threshold; gateway status is currently recorded by the OPC UA worker, not by the MQTT broker.
