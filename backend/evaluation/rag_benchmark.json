@@ -52,6 +52,18 @@
       "relevant_document_ids": [
         "motor_electrical"
       ]
+    },
+    {
+      "question": "How do I check a motor that is overheating and shaking?",
+      "relevant_document_ids": [
+        "motor_bearing"
+      ]
+    },
+    {
+      "question": "What grease schedule should I follow for a motor?",
+      "relevant_document_ids": [
+        "motor_lubrication"
+      ]
     }
   ]
 }
