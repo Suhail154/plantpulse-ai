@@ -73,6 +73,11 @@ def test_upload_text_document_and_prevent_duplicate(client, monkeypatch):
     status = client.get(f"/api/v1/knowledge/ingestion-jobs/{job_id}")
     assert status.json()["status"] == "succeeded"
     document_id = status.json()["document_id"]
+    library = client.get("/api/v1/knowledge/documents")
+    assert library.status_code == 200
+    report = library.json()[0]["extraction_diagnostics"]
+    assert report["format"] == "text"
+    assert report["text_pages"] == 1
 
     second = client.post(
         "/api/v1/knowledge/documents",
