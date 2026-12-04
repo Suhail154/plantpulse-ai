@@ -1,0 +1,45 @@
+from datetime import datetime, timedelta, timezone
+import io
+
+from test_api import create_motor_and_sensor
+
+
+def test_anomaly_analysis_is_idempotent_and_alerts_can_be_acknowledged(client):
+    equipment_id = create_motor_and_sensor(client)
+    start = datetime.now(timezone.utc) - timedelta(minutes=30)
+    rows = ["event_id,sensor_code,timestamp,value,unit"]
+    for index in range(25):
+        timestamp = (start + timedelta(minutes=index)).isoformat()
+        value = 50.0 if index < 24 else 90.0
+        rows.append(f"anomaly-{index},TEST-MTR-TEMP,{timestamp},{value},degC")
+    csv_content = "\n".join(rows) + "\n"
+    upload = client.post(
+        "/api/v1/telemetry/upload-csv",
+        files={"file": ("baseline.csv", io.BytesIO(csv_content.encode()), "text/csv")},
+    )
+    assert upload.status_code == 200
+    assert upload.json()["accepted"] == 25
+
+    path = f"/api/v1/equipment/{equipment_id}/anomalies/analyze"
+    first = client.post(path, params={"minimum_baseline_points": 20, "baseline_window": 50})
+    assert first.status_code == 200
+    assert first.json()["new_anomalies"] == 1
+
+    second = client.post(path, params={"minimum_baseline_points": 20, "baseline_window": 50})
+    assert second.status_code == 200
+    assert second.json()["new_anomalies"] == 0
+
+    alerts = client.get(f"/api/v1/equipment/{equipment_id}/anomalies")
+    assert alerts.status_code == 200
+    assert len(alerts.json()) == 1
+    assert alerts.json()[0]["severity"] == "critical"
+    assert alerts.json()[0]["status"] == "open"
+
+    alert_id = alerts.json()[0]["id"]
+    acknowledged = client.post(f"/api/v1/anomalies/{alert_id}/acknowledge")
+    assert acknowledged.status_code == 200
+    assert acknowledged.json()["status"] == "acknowledged"
+    open_alerts = client.get(
+        f"/api/v1/equipment/{equipment_id}/anomalies", params={"status": "open"}
+    )
+    assert open_alerts.json() == []
