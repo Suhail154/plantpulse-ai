@@ -145,9 +145,62 @@ def test_extract_text_skips_ocr_when_disabled(monkeypatch):
     writer.write(pdf_buffer)
     monkeypatch.setattr(settings, "rag_ocr_enabled", False)
 
-    extracted = extract_text("scanned-manual.pdf", "application/pdf", pdf_buffer.getvalue())
-    assert extracted == []
+    import pytest
+    with pytest.raises(ValueError, match="No extractable PDF text"):
+        extract_text("scanned-manual.pdf", "application/pdf", pdf_buffer.getvalue())
 
+
+def test_extract_text_uses_ocr_when_pdf_page_has_only_sparse_selectable_text(monkeypatch):
+    import sys
+    import types
+    from pypdf import PdfWriter
+    from app.config import settings
+    from app import rag_service
+
+    pdf_buffer = BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    writer.write(pdf_buffer)
+
+    class FakePage:
+        def extract_text(self):
+            return "HEADER"
+
+    class FakeReader:
+        def __init__(self, stream):
+            self.pages = [FakePage()]
+
+    class FakeBitmap:
+        def to_pil(self):
+            return object()
+        def close(self):
+            pass
+
+    class FakePdfPage:
+        def render(self, scale):
+            return FakeBitmap()
+        def close(self):
+            pass
+
+    class FakePdfDocument:
+        def __init__(self, raw):
+            pass
+        def __getitem__(self, index):
+            assert index == 0
+            return FakePdfPage()
+        def close(self):
+            pass
+
+    monkeypatch.setattr(rag_service, "PdfReader", FakeReader)
+    monkeypatch.setitem(sys.modules, "pypdfium2", types.SimpleNamespace(PdfDocument=FakePdfDocument))
+    monkeypatch.setitem(sys.modules, "pytesseract", types.SimpleNamespace(
+        image_to_string=lambda image, lang: "Complete scanned motor bearing maintenance procedure"
+    ))
+    monkeypatch.setattr(settings, "rag_ocr_enabled", True)
+    monkeypatch.setattr(settings, "rag_ocr_min_text_chars", 20)
+
+    extracted = rag_service.extract_text("mixed-manual.pdf", "application/pdf", pdf_buffer.getvalue())
+    assert extracted == [(1, "Complete scanned motor bearing maintenance procedure")]
 
 
 def test_local_document_storage_is_atomic_and_factory_scoped(tmp_path, monkeypatch):
