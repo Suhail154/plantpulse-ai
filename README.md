@@ -1111,3 +1111,8 @@ The Knowledge Base shows each document's lifecycle state and gives factory admin
 ### Approved-source retrieval governance (M7.19)
 
 Normal maintenance Q&A now searches only current documents with lifecycle status `approved`. Pending uploads are excluded from standard answers, and archived or superseded versions are excluded in every mode. Factory administrators and maintenance engineers can explicitly enable review mode to retrieve current `pending_review` documents alongside approved documents while validating a new upload. Review mode is not available to other roles and does not include archived content. Citations identify the lifecycle status, and responses containing pending material carry a prominent review notice. This is a retrieval control, not proof that an approved document is authentic, current, or safe for a particular maintenance task; always follow site procedures and equipment-owner/manufacturer confirmation.
+
+
+### RAG citation traceability (M7.20)
+
+Each retrieved source is shown as an individual citation with its document title, revision, lifecycle status, equipment scope, and page number. Users can expand the exact retrieved excerpt and download the original stored manual directly from the citation. This helps maintenance staff compare the retrieved text with its source document instead of relying on a generated summary alone. Download access remains authenticated and factory-scoped. Excerpts may omit surrounding tables, diagrams, warnings, or context; inspect the original page before using technical limits or procedures.
