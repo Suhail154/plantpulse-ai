@@ -1165,6 +1165,10 @@ The equipment context endpoint retrieves the latest reading for all sensors with
 
 The equipment detail context panel now shows anomaly triage status and any recorded review recommendation alongside the observed sensor value and detection timestamp. Recommendations are displayed as human-review notes, not automatic instructions. The panel does not create work orders, close alerts, or change equipment state.
 
+### Empty-sensor and missing-reading behavior (M8.5)
+
+The maintenance context response retains every registered sensor even when no telemetry has been recorded for it. In that case, value, timestamp, and source are returned as null rather than omitting the sensor or inventing a reading. A backend regression now checks both a populated temperature sensor and a registered vibration sensor with no readings.
+
 ### Local document storage security regression checks (M7.29)
 
 The backend test suite now checks that stored filenames are replaced with content-hash filenames under a factory-specific directory, and that path resolution rejects files outside the configured knowledge root and symlinks that escape that root. A deletion regression confirms an outside file is not removed when an invalid storage path is supplied. These tests cover path-containment behavior in the local storage helper; they are not a full production security audit. Real deployments still require least-privilege filesystem permissions, encrypted and off-host backups, host hardening, secret management, rate limiting, and operational monitoring.
