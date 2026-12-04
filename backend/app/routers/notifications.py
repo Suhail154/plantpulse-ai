@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import SessionLocal, get_db
-from app.models import EmailOutbox, Factory, Notification, User, UserNotificationPreference
+from app.models import EmailOutbox, Equipment, Factory, Notification, Sensor, SensorReading, User, UserNotificationPreference
 from app.routers.auth import get_current_user
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -250,6 +250,95 @@ async def notification_stream(websocket: WebSocket):
                 cursor = datetime.fromisoformat(payload["created_at"].replace("Z", "+00:00")).astimezone(timezone.utc)
                 cursor_id = uuid.UUID(payload["id"])
 
+            now = datetime.now(timezone.utc)
+            if (now - last_heartbeat).total_seconds() >= 20:
+                await websocket.send_json({"type": "heartbeat", "server_time": now.isoformat()})
+                last_heartbeat = now
+            await asyncio.sleep(2)
+    except WebSocketDisconnect:
+        return
+    except asyncio.TimeoutError:
+        await websocket.close(code=4408, reason="Authentication timeout")
+
+
+@router.websocket("/telemetry-stream")
+async def telemetry_stream(websocket: WebSocket):
+    """Near-live, durable telemetry stream backed by committed sensor readings."""
+    await websocket.accept()
+    try:
+        auth = await asyncio.wait_for(websocket.receive_json(), timeout=10)
+        token = auth.get("access_token") if isinstance(auth, dict) else None
+        if not isinstance(token, str) or not token:
+            await websocket.close(code=4401, reason="Authentication required")
+            return
+        try:
+            claims = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+            user_id = uuid.UUID(claims["sub"])
+            factory_id = uuid.UUID(claims["factory_id"])
+        except (jwt.PyJWTError, KeyError, ValueError, TypeError):
+            await websocket.close(code=4401, reason="Invalid or expired token")
+            return
+
+        with SessionLocal() as db:
+            user = db.get(User, user_id)
+            factory = db.get(Factory, factory_id)
+            if not user or not user.is_active or user.factory_id != factory_id or not factory or not factory.is_active:
+                await websocket.close(code=4401, reason="Account is inactive")
+                return
+
+        cursor_time = datetime.now(timezone.utc) - timedelta(seconds=30)
+        cursor_id = uuid.UUID(int=0)
+        supplied_cursor = auth.get("since")
+        if supplied_cursor:
+            try:
+                cursor_time = datetime.fromisoformat(str(supplied_cursor).replace("Z", "+00:00"))
+                if cursor_time.tzinfo is None:
+                    raise ValueError("Timezone required")
+                cursor_time = cursor_time.astimezone(timezone.utc)
+            except ValueError:
+                await websocket.close(code=4400, reason="Invalid event cursor")
+                return
+
+        await websocket.send_json({"type": "ready", "stream": "telemetry", "server_time": datetime.now(timezone.utc).isoformat()})
+        last_heartbeat = datetime.now(timezone.utc)
+        while True:
+            with SessionLocal() as db:
+                active_user = db.get(User, user_id)
+                active_factory = db.get(Factory, factory_id)
+                if not active_user or not active_user.is_active or active_user.factory_id != factory_id or not active_factory or not active_factory.is_active:
+                    await websocket.close(code=4401, reason="Account access revoked")
+                    return
+                rows = db.execute(
+                    select(SensorReading, Sensor.sensor_code, Sensor.measurement_type, Equipment.id, Equipment.name)
+                    .join(Sensor, SensorReading.sensor_id == Sensor.id)
+                    .join(Equipment, Sensor.equipment_id == Equipment.id)
+                    .where(
+                        SensorReading.factory_id == factory_id,
+                        or_(
+                            SensorReading.ingested_at > cursor_time,
+                            and_(SensorReading.ingested_at == cursor_time, SensorReading.id > cursor_id),
+                        ),
+                    )
+                    .order_by(SensorReading.ingested_at, SensorReading.id)
+                    .limit(200)
+                ).all()
+                events = [{
+                    "id": str(reading.id),
+                    "event_id": reading.event_id,
+                    "equipment_id": str(equipment_id),
+                    "equipment_name": equipment_name,
+                    "sensor_code": sensor_code,
+                    "measurement_type": measurement_type,
+                    "recorded_at": reading.recorded_at.isoformat(),
+                    "ingested_at": reading.ingested_at.isoformat() if reading.ingested_at else datetime.now(timezone.utc).isoformat(),
+                    "value": reading.value,
+                    "unit": reading.unit,
+                    "source": reading.source,
+                } for reading, sensor_code, measurement_type, equipment_id, equipment_name in rows]
+            for event in events:
+                await websocket.send_json({"type": "telemetry", "data": event})
+                cursor_time = datetime.fromisoformat(event["ingested_at"].replace("Z", "+00:00")).astimezone(timezone.utc)
+                cursor_id = uuid.UUID(event["id"])
             now = datetime.now(timezone.utc)
             if (now - last_heartbeat).total_seconds() >= 20:
                 await websocket.send_json({"type": "heartbeat", "server_time": now.isoformat()})
