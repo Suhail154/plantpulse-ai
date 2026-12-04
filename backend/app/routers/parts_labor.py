@@ -222,8 +222,8 @@ def record_labor(
     technician = db.scalar(select(User).where(
         User.id == technician_id, User.factory_id == user.factory_id, User.is_active.is_(True)
     ))
-    if technician is None:
-        raise HTTPException(status_code=422, detail="Technician must be an active user in this factory.")
+    if technician is None or technician.role != "technician":
+        raise HTTPException(status_code=422, detail="Labor must be assigned to an active technician in this factory.")
     performed_at = payload.performed_at or datetime.now(timezone.utc)
     entry = WorkOrderLaborEntry(
         factory_id=user.factory_id, work_order_id=order.id, technician_user_id=technician_id,
@@ -284,7 +284,7 @@ def work_order_costs(
     part_total = sum((Decimal(row.quantity) * Decimal(row.unit_cost_snapshot) for row in part_rows), Decimal("0"))
     labor_total = sum((Decimal(row.hours) * Decimal(row.hourly_rate) for row in labor_rows), Decimal("0"))
     return {
-        "work_order_id": str(order.id), "currency": "factory_configured",
+        "work_order_id": str(order.id), "currency": None,
         "parts_cost": round(float(part_total), 2), "labor_cost": round(float(labor_total), 2),
         "total_cost": round(float(part_total + labor_total), 2),
         "parts_lines": len(part_rows), "labor_entries": len(labor_rows),
