@@ -1,0 +1,162 @@
+# Production-oriented single-host deployment.
+# Requires .env.production and secrets/tls/fullchain.pem + privkey.pem.
+# Also requires the secure Mosquitto password/certificate files described in README.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-plantpulse}
+      POSTGRES_USER: ${POSTGRES_USER:-plantpulse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - plantpulse_prod_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-plantpulse} -d ${POSTGRES_DB:-plantpulse}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+
+  mqtt:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    command: ["mosquitto", "-c", "/mosquitto/config/mosquitto.conf"]
+    ports:
+      - "${MQTT_TLS_BIND_ADDRESS:-127.0.0.1}:8883:8883"
+    volumes:
+      - ./infrastructure/mosquitto/mosquitto.secure.conf.example:/mosquitto/config/mosquitto.conf:ro
+      - ./infrastructure/mosquitto/acl.example:/mosquitto/config/acl:ro
+      - ./secrets/mosquitto/passwords:/mosquitto/config/passwords:ro
+      - ./secrets/mosquitto/certs:/mosquitto/certs:ro
+      - plantpulse_prod_mqtt:/mosquitto/data
+    networks: [internal]
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-plantpulse}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-plantpulse}
+      CORS_ORIGINS: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN, e.g. https://plantpulse.example.com}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    networks: [internal]
+
+  telemetry-ingestor:
+    build: ./backend
+    command: ["python", "-m", "app.mqtt_worker"]
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-plantpulse}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-plantpulse}
+      MQTT_HOST: mqtt
+      MQTT_PORT: "8883"
+      MQTT_USERNAME: ${PLANTPULSE_INGESTOR_USERNAME:?Set PLANTPULSE_INGESTOR_USERNAME}
+      MQTT_PASSWORD: ${PLANTPULSE_INGESTOR_PASSWORD:?Set PLANTPULSE_INGESTOR_PASSWORD}
+      MQTT_TLS_ENABLED: "true"
+      MQTT_TLS_CA_CERT: /run/plantpulse-certs/ca.crt
+    volumes:
+      - ./secrets/mosquitto/certs/ca.crt:/run/plantpulse-certs/ca.crt:ro
+    depends_on:
+      db: { condition: service_healthy }
+      mqtt: { condition: service_started }
+    networks: [internal]
+
+  knowledge-ingestion-worker:
+    build: ./backend
+    command: ["python", "-m", "app.knowledge_ingestion"]
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-plantpulse}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-plantpulse}
+    depends_on:
+      db: { condition: service_healthy }
+      api: { condition: service_healthy }
+    networks: [internal]
+
+  preventive-maintenance-worker:
+    build: ./backend
+    command: ["python", "-m", "app.preventive_worker"]
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-plantpulse}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-plantpulse}
+    depends_on:
+      db: { condition: service_healthy }
+      api: { condition: service_healthy }
+    networks: [internal]
+
+  overdue-work-order-worker:
+    build: ./backend
+    command: ["python", "-m", "app.overdue_worker"]
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-plantpulse}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-plantpulse}
+    depends_on:
+      db: { condition: service_healthy }
+      api: { condition: service_healthy }
+    networks: [internal]
+
+  sla-worker:
+    build: ./backend
+    command: ["python", "-m", "app.sla_worker"]
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-plantpulse}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-plantpulse}
+    depends_on:
+      db: { condition: service_healthy }
+      api: { condition: service_healthy }
+    networks: [internal]
+
+  email-delivery-worker:
+    build: ./backend
+    command: ["python", "-m", "app.email_worker"]
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-plantpulse}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-plantpulse}
+    depends_on:
+      db: { condition: service_healthy }
+      api: { condition: service_healthy }
+    networks: [internal]
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api/v1
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./secrets/tls:/etc/nginx/tls:ro
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [internal]
+
+volumes:
+  plantpulse_prod_postgres:
+  plantpulse_prod_mqtt:
+
+networks:
+  internal:
+    driver: bridge
