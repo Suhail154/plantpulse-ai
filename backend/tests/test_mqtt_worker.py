@@ -156,9 +156,6 @@ def test_mqtt_rejects_unprovisioned_sensor(mqtt_db):
 
 
 def test_mqtt_updates_device_last_seen(mqtt_db):
-    from app.database import SessionLocal
-    from app.models import DeviceCredential
-
     payload = {
         "event_id": "mqtt-last-seen-event",
         "timestamp": "2026-12-04T10:00:00Z",
@@ -166,6 +163,6 @@ def test_mqtt_updates_device_last_seen(mqtt_db):
         "unit": "degC",
     }
     assert mqtt_worker.persist_message("plantpulse/v1/MQTT-MTR-TEMP/telemetry", payload) is True
-    with SessionLocal() as db:
+    with mqtt_worker.SessionLocal() as db:
         device = db.query(DeviceCredential).filter_by(device_code="MQTT-MTR-TEMP").one()
         assert device.last_seen_at is not None
