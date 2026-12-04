@@ -1023,3 +1023,10 @@ A separate single-host production Compose profile is available in `docker-compos
 
 Start with [the production deployment guide](docs/PRODUCTION_DEPLOYMENT.md) and `.env.production.example`. The guide includes setup, firewall/TLS requirements, optional read-only OPC UA startup, and PostgreSQL backup/restore scripts. This is a deployment baseline, not a highly available managed-cloud architecture.
 
+
+
+## AWS infrastructure blueprint (not deployed)
+
+A cost-conscious AWS Terraform blueprint is available in [infra/aws](infra/aws/README.md). It describes a future ECS Fargate + RDS PostgreSQL + ECR + S3 deployment and includes a GitHub Actions validation workflow.
+
+**No AWS resources have been created.** This repository does not need AWS credentials for Terraform formatting and validation. Applying the Terraform later will create billable resources; review the [AWS deployment guide](infra/aws/README.md), current regional pricing, and a budget before any apply. The initial blueprint is not yet a complete cloud migration: background workers, MQTT/OPC UA connectivity, and S3-backed knowledge upload integration remain separate work.
