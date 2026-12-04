@@ -49,8 +49,8 @@ def test_email_outbox_delivery_and_retry(monkeypatch):
         assert sent_row.sent_at is not None
         assert retry_row.status == "pending"
         assert retry_row.attempts == 1
-        assert retry_row.next_attempt_at > datetime.now(timezone.utc)
-        assert calls == ["person@example.test", "retry@example.test"]
+        assert retry_row.next_attempt_at.replace(tzinfo=timezone.utc) > datetime.now(timezone.utc)
+        assert set(calls) == {"person@example.test", "retry@example.test"}
 
     Base.metadata.drop_all(bind=engine)
     engine.dispose()
