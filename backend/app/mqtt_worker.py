@@ -1,3 +1,4 @@
+import base64
 import json
 import logging
 import math
@@ -6,6 +7,8 @@ import time
 from datetime import datetime, timezone
 
 import paho.mqtt.client as mqtt
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import serialization
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -31,6 +34,33 @@ def parse_timestamp(value: str) -> datetime:
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("timestamp must include a timezone")
     return parsed.astimezone(timezone.utc)
+
+
+def canonical_telemetry_bytes(sensor_code: str, payload: dict) -> bytes:
+    signed_fields = {
+        "sensor_code": sensor_code,
+        "event_id": payload.get("event_id"),
+        "timestamp": payload.get("timestamp"),
+        "value": payload.get("value"),
+        "unit": payload.get("unit"),
+    }
+    return json.dumps(signed_fields, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def verify_device_signature(sensor_code: str, payload: dict, public_key_pem: str | None) -> None:
+    signature = payload.get("signature")
+    if not isinstance(signature, str) or not signature:
+        raise ValueError("device signature is required")
+    if not public_key_pem:
+        raise ValueError("device has no registered signing key; rotate its credentials")
+    try:
+        public_key = serialization.load_pem_public_key(public_key_pem.encode("ascii"))
+        signature_bytes = base64.b64decode(signature, validate=True)
+        public_key.verify(signature_bytes, canonical_telemetry_bytes(sensor_code, payload))
+    except (ValueError, TypeError, UnicodeError, InvalidSignature) as exc:
+        raise ValueError("invalid device signature") from exc
+    if public_key.__class__.__name__ != "Ed25519PublicKey":
+        raise ValueError("registered device key must be Ed25519")
 
 
 def persist_message(topic: str, payload: dict, source: str = "mqtt") -> bool:
@@ -67,6 +97,7 @@ def persist_message(topic: str, payload: dict, source: str = "mqtt") -> bool:
         if sensor_record is None:
             raise ValueError(f"unknown or unprovisioned device: {sensor_code}")
         sensor, factory_id, device = sensor_record
+        verify_device_signature(sensor_code, payload, device.public_key_pem)
         if unit != sensor.unit:
             raise ValueError(f"unit mismatch: expected {sensor.unit}, received {unit}")
 
