@@ -43,6 +43,15 @@ class Settings(BaseSettings):
     rag_worker_poll_seconds: float = 2.0
     rag_worker_max_attempts: int = 3
     overdue_worker_poll_seconds: float = 60.0
+    email_delivery_enabled: bool = False
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
+    smtp_starttls: bool = True
+    email_worker_poll_seconds: float = 15.0
+    email_max_attempts: int = 5
     rag_ocr_enabled: bool = True
     rag_ocr_max_pages: int = 50
     rag_ocr_dpi: int = 180
