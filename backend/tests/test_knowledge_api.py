@@ -234,3 +234,50 @@ def test_worker_recovers_stale_processing_job(client, monkeypatch):
     status = client.get(f"/api/v1/knowledge/ingestion-jobs/{job_id}")
     assert status.json()["status"] == "succeeded"
     assert status.json()["attempts"] == 1
+
+
+
+def test_document_revision_preserves_history_and_uses_latest_for_rag(client, monkeypatch):
+    monkeypatch.setattr(knowledge, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
+    original = b"Motor manual revision one. Inspect bearing every 100 operating hours."
+    first = client.post(
+        "/api/v1/knowledge/documents",
+        data={"title": "Motor maintenance manual", "equipment_type": "electric_motor", "equipment_code": "MTR-001"},
+        files={"file": ("motor-v1.txt", io.BytesIO(original), "text/plain")},
+    )
+    assert first.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+    first_id = client.get(f"/api/v1/knowledge/ingestion-jobs/{first.json()['job_id']}").json()["document_id"]
+
+    revised = b"Motor manual revision two. Inspect bearing every 50 operating hours."
+    second = client.post(
+        f"/api/v1/knowledge/documents/{first_id}/versions",
+        data={"title": "Motor maintenance manual"},
+        files={"file": ("motor-v2.txt", io.BytesIO(revised), "text/plain")},
+    )
+    assert second.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+    second_id = client.get(f"/api/v1/knowledge/ingestion-jobs/{second.json()['job_id']}").json()["document_id"]
+
+    versions = client.get(f"/api/v1/knowledge/documents/{first_id}/versions").json()
+    assert [item["version_number"] for item in versions] == [2, 1]
+    assert [item["is_current"] for item in versions] == [True, False]
+    current = client.get("/api/v1/knowledge/documents").json()
+    assert len(current) == 1
+    assert current[0]["id"] == second_id
+    assert current[0]["version_number"] == 2
+
+    stale_revision = client.post(
+        f"/api/v1/knowledge/documents/{first_id}/versions",
+        files={"file": ("motor-v3.txt", io.BytesIO(b"Revision three"), "text/plain")},
+    )
+    assert stale_revision.status_code == 409
+
+
+def test_document_version_upload_rejects_missing_document(client):
+    missing_id = uuid.uuid4()
+    response = client.post(
+        f"/api/v1/knowledge/documents/{missing_id}/versions",
+        files={"file": ("manual.txt", io.BytesIO(b"new manual"), "text/plain")},
+    )
+    assert response.status_code == 404
