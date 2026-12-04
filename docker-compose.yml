@@ -36,6 +36,8 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://plantpulse:plantpulse_dev_password@db:5432/plantpulse
+    volumes:
+      - ./secrets/opcua:/run/plantpulse-opcua:ro
     depends_on:
       db:
         condition: service_healthy
