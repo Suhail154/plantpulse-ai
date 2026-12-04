@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.audit import record_audit
 from app.database import get_db
-from app.models import Equipment, PreventiveMaintenancePlan, PreventiveMaintenanceRun, User, WorkOrder
+from app.models import Equipment, PreventiveMaintenancePlan, PreventiveMaintenanceRun, Sensor, User, WorkOrder
 from app.routers.auth import get_current_user, require_knowledge_editor
 
 router = APIRouter(tags=["preventive maintenance"])
@@ -23,6 +23,7 @@ class MaintenancePlanCreate(BaseModel):
     assigned_to_user_id: uuid.UUID | None = None
     interval_days: int | None = Field(default=None, gt=0, le=3650)
     interval_runtime_hours: float | None = Field(default=None, gt=0, le=10000000)
+    runtime_sensor_id: uuid.UUID | None = None
     next_due_at: datetime | None = None
     next_due_runtime_hours: float | None = Field(default=None, ge=0, le=100000000)
     checklist: list[str] = Field(default_factory=list, max_length=50)
@@ -35,6 +36,10 @@ class MaintenancePlanCreate(BaseModel):
             raise ValueError("At least one calendar or runtime interval is required.")
         if self.interval_days is not None and self.next_due_at is None:
             raise ValueError("next_due_at is required for calendar schedules.")
+        if self.interval_runtime_hours is not None and self.runtime_sensor_id is None:
+            raise ValueError("runtime_sensor_id is required for runtime schedules.")
+        if self.interval_runtime_hours is None and self.runtime_sensor_id is not None:
+            raise ValueError("runtime_sensor_id requires interval_runtime_hours.")
         if self.interval_runtime_hours is not None and self.next_due_runtime_hours is None:
             raise ValueError("next_due_runtime_hours is required for runtime schedules.")
         if self.next_due_at is not None and (self.next_due_at.tzinfo is None or self.next_due_at.utcoffset() is None):
@@ -61,7 +66,7 @@ def _plan_row(plan):
         "id": str(plan.id), "equipment_id": str(plan.equipment_id), "name": plan.name,
         "description": plan.description, "priority": plan.priority,
         "assigned_to_user_id": str(plan.assigned_to_user_id) if plan.assigned_to_user_id else None,
-        "interval_days": plan.interval_days, "interval_runtime_hours": plan.interval_runtime_hours,
+        "interval_days": plan.interval_days, "interval_runtime_hours": plan.interval_runtime_hours, "runtime_sensor_id": str(plan.runtime_sensor_id) if plan.runtime_sensor_id else None,
         "next_due_at": plan.next_due_at, "next_due_runtime_hours": plan.next_due_runtime_hours,
         "checklist": plan.checklist, "is_active": plan.is_active,
         "last_generated_at": plan.last_generated_at, "created_at": plan.created_at,
@@ -86,6 +91,11 @@ def create_maintenance_plan(payload: MaintenancePlanCreate,
     ))
     if equipment is None:
         raise HTTPException(status_code=404, detail="Equipment not found.")
+    if payload.interval_runtime_hours is not None:
+        runtime_sensor = db.scalar(select(Sensor).where(
+            Sensor.id == payload.runtime_sensor_id, Sensor.equipment_id == equipment.id))
+        if runtime_sensor is None or runtime_sensor.measurement_type.lower() not in {"runtime_hours", "operating_hours", "run_hours"}:
+            raise HTTPException(status_code=422, detail="Runtime sensor must belong to this equipment and measure operating hours.")
     if payload.assigned_to_user_id:
         assignee = db.scalar(select(User).where(
             User.id == payload.assigned_to_user_id, User.factory_id == user.factory_id,
@@ -98,7 +108,7 @@ def create_maintenance_plan(payload: MaintenancePlanCreate,
         assigned_to_user_id=payload.assigned_to_user_id, name=payload.name.strip(),
         description=payload.description.strip() if payload.description else None,
         priority=payload.priority, interval_days=payload.interval_days,
-        interval_runtime_hours=payload.interval_runtime_hours, next_due_at=payload.next_due_at,
+        interval_runtime_hours=payload.interval_runtime_hours, runtime_sensor_id=payload.runtime_sensor_id, next_due_at=payload.next_due_at,
         next_due_runtime_hours=payload.next_due_runtime_hours,
         checklist=[item.strip() for item in payload.checklist],
     )
