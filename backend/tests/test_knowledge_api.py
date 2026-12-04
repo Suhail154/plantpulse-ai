@@ -563,6 +563,9 @@ def test_knowledge_document_review_lifecycle_and_admin_permissions(client, monke
     versions = client.get(f"/api/v1/knowledge/documents/{document_id}/versions")
     assert versions.status_code == 200
     assert versions.json()[0]["lifecycle_status"] == "approved"
+    assert versions.json()[0]["reviewed_at"] is not None
+    assert versions.json()[0]["reviewed_by_name"] or versions.json()[0]["reviewed_by_email"]
+    assert versions.json()[0]["review_note"] == "Checked against current OEM revision."
 
     archived = client.post(
         f"/api/v1/knowledge/documents/{document_id}/review",
