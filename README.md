@@ -1116,3 +1116,9 @@ Normal maintenance Q&A now searches only current documents with lifecycle status
 ### RAG citation traceability (M7.20)
 
 Each retrieved source is shown as an individual citation with its document title, revision, lifecycle status, equipment scope, and page number. Users can expand the exact retrieved excerpt and download the original stored manual directly from the citation. This helps maintenance staff compare the retrieved text with its source document instead of relying on a generated summary alone. Download access remains authenticated and factory-scoped. Excerpts may omit surrounding tables, diagrams, warnings, or context; inspect the original page before using technical limits or procedures.
+
+
+
+### Knowledge governance dashboard (M7.21)
+
+The Knowledge Base now includes a factory-scoped governance overview with counts for current manuals, pending review, approved versions, archived versions, and superseded versions. A review-required notice appears while current documents are awaiting a factory administrator decision. The authenticated `GET /api/v1/knowledge/governance/summary` endpoint calculates these counts from the signed-in user's factory only; it does not expose document names or data from other factories. Counts include all stored versions except the separately labelled current-manual count. These are workflow indicators, not evidence of document authenticity, technical correctness, or maintenance safety.
