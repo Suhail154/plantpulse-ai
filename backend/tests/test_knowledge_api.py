@@ -1049,6 +1049,29 @@ def test_end_to_end_manual_revision_approval_and_equipment_scoped_rag(client, mo
     assert versions.json()[0]["review_note"] == "Revision two reviewed."
 
 
+
+def test_readiness_requires_database_and_writable_document_storage(client, tmp_path, monkeypatch):
+    from app.config import settings
+
+    storage = tmp_path / "knowledge"
+    storage.mkdir()
+    monkeypatch.setattr(settings, "rag_storage_dir", str(storage))
+
+    ready = client.get("/ready")
+    assert ready.status_code == 200
+    assert ready.json() == {
+        "status": "ready",
+        "checks": {"database": "ready", "document_storage": "ready"},
+    }
+
+    monkeypatch.setattr(settings, "rag_storage_dir", str(tmp_path / "missing"))
+    not_ready = client.get("/ready")
+    assert not_ready.status_code == 503
+    assert not_ready.json()["detail"]["status"] == "not_ready"
+    assert not_ready.json()["detail"]["checks"]["database"] == "ready"
+    assert not_ready.json()["detail"]["checks"]["document_storage"] == "unavailable"
+
+
 def test_equipment_maintenance_context_is_factory_scoped_and_read_only(client):
     asset = client.post("/api/v1/equipment", json={
         "equipment_code": "CTX-MTR-01",
