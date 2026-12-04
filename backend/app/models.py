@@ -284,6 +284,57 @@ class WorkOrderLaborEntry(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class Supplier(Base):
+    __tablename__ = "suppliers"
+    __table_args__ = (
+        UniqueConstraint("factory_id", "name", name="uq_suppliers_factory_name"),
+        Index("ix_suppliers_factory_active", "factory_id", "is_active"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(180), nullable=False)
+    contact_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PurchaseOrder(Base):
+    __tablename__ = "purchase_orders"
+    __table_args__ = (
+        Index("ix_purchase_orders_factory_status_created", "factory_id", "status", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
+    supplier_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("suppliers.id", ondelete="RESTRICT"), nullable=False, index=True)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="draft")
+    expected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notes: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class PurchaseOrderLine(Base):
+    __tablename__ = "purchase_order_lines"
+    __table_args__ = (
+        UniqueConstraint("purchase_order_id", "part_id", name="uq_purchase_order_line_part"),
+        CheckConstraint("quantity_ordered > 0", name="ck_purchase_order_quantity_positive"),
+        CheckConstraint("quantity_received >= 0", name="ck_purchase_order_received_nonnegative"),
+        CheckConstraint("quantity_received <= quantity_ordered", name="ck_purchase_order_received_lte_ordered"),
+        CheckConstraint("unit_cost >= 0", name="ck_purchase_order_unit_cost_nonnegative"),
+        Index("ix_purchase_order_lines_factory_order", "factory_id", "purchase_order_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
+    purchase_order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("purchase_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    part_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("part_inventory.id", ondelete="RESTRICT"), nullable=False, index=True)
+    quantity_ordered: Mapped[float] = mapped_column(Numeric(14, 3), nullable=False)
+    quantity_received: Mapped[float] = mapped_column(Numeric(14, 3), nullable=False, default=0)
+    unit_cost: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+
+
 class WorkOrder(Base):
     __tablename__ = "work_orders"
     __table_args__ = (
