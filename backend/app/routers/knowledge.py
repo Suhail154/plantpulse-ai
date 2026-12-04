@@ -104,7 +104,7 @@ def get_ingestion_job(job_id: uuid.UUID, user: User = Depends(get_current_user),
 
 @router.get("/documents")
 def list_knowledge_documents(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    documents = db.scalars(select(KnowledgeDocument).where(KnowledgeDocument.is_current.is_(True), KnowledgeDocument.factory_id == user.factory_id)).order_by(KnowledgeDocument.uploaded_at.desc())).all()
+    documents = db.scalars(select(KnowledgeDocument).where(KnowledgeDocument.is_current.is_(True), KnowledgeDocument.factory_id == user.factory_id).order_by(KnowledgeDocument.uploaded_at.desc())).all()
     return [
         {
             "id": str(item.id),
