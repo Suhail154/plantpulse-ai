@@ -154,6 +154,7 @@ def list_knowledge_documents(user: User = Depends(get_current_user), db: Session
             "document_series_id": str(item.document_series_id),
             "version_number": item.version_number,
             "is_current": item.is_current,
+            "extraction_diagnostics": item.extraction_diagnostics,
             "chunks_created": db.scalar(
                 select(func.count(KnowledgeChunk.id)).where(KnowledgeChunk.document_id == item.id)
             ),
@@ -181,6 +182,7 @@ def list_document_versions(document_id: uuid.UUID, user: User = Depends(get_curr
             "version_number": item.version_number,
             "is_current": item.is_current,
             "content_sha256": item.content_sha256,
+            "extraction_diagnostics": item.extraction_diagnostics,
             "uploaded_at": item.uploaded_at,
         }
         for item in versions
