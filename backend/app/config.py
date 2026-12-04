@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     rag_max_upload_mb: int = 20
     rag_worker_poll_seconds: float = 2.0
     rag_worker_max_attempts: int = 3
+    rag_ocr_enabled: bool = True
+    rag_ocr_max_pages: int = 50
+    rag_ocr_dpi: int = 180
+    rag_ocr_language: str = "eng"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @property
