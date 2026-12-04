@@ -16,8 +16,10 @@ from pathlib import Path
 
 import paho.mqtt.client as mqtt
 
-try:\n    from .publish_sample import sign_telemetry\nexcept ImportError:  # Direct execution from backend/edge\n    from publish_sample import sign_telemetry
-
+try:
+    from .publish_sample import sign_telemetry
+except ImportError:  # Direct execution from backend/edge
+    from publish_sample import sign_telemetry
 
 SCENARIOS = {"normal", "degradation", "spikes"}
 
