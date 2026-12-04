@@ -65,10 +65,11 @@ class Sensor(Base):
 class SensorReading(Base):
     __tablename__ = "sensor_readings"
     __table_args__ = (
-        UniqueConstraint("event_id", name="uq_sensor_readings_event_id"),
+        UniqueConstraint("factory_id", "event_id", name="uq_sensor_readings_factory_event_id"),
         Index("ix_sensor_readings_sensor_timestamp", "sensor_id", "recorded_at"),
     )
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
     event_id: Mapped[str] = mapped_column(String(100), nullable=False)
     sensor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sensors.id", ondelete="CASCADE"), nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
