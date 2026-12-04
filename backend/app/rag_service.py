@@ -283,9 +283,9 @@ def answer_with_sources(question: str, context_blocks: list[dict]) -> str:
         selected = context_blocks[:3]
         if not selected:
             return "I could not find supporting maintenance-manual excerpts."
-        excerpts = "\\n\\n".join(
+        excerpts = "\n\n".join(
             f"- [{block['citation']}] {block.get('document_title') or 'Uploaded document'}"
-            f"{f', page {block.get("page_number")}' if block.get('page_number') else ''}: "
+            f"{', page ' + str(block['page_number']) if block.get('page_number') else ''}: "
             f"{block['content'].strip()}"
             for block in selected
         )
@@ -297,14 +297,14 @@ def answer_with_sources(question: str, context_blocks: list[dict]) -> str:
                 for item in conflicts
             )
             conflict_note = (
-                "\\n\\nPotential source discrepancy detected: " + labels + ". "
+                "\n\nPotential source discrepancy detected: " + labels + ". "
                 "This automated flag may be a false positive. Do not choose, combine, or average these values; "
                 "ask the equipment owner or manufacturer to confirm the currently approved limit."
             )
         return (
             "I found these potentially relevant passages in the uploaded maintenance documents. "
-            "They are source excerpts, not a confirmed diagnosis or an approved work instruction:\\n"
-            f"{excerpts}{conflict_note}\\n\\n"
+            "They are source excerpts, not a confirmed diagnosis or an approved work instruction:\n"
+            f"{excerpts}{conflict_note}\n\n"
             "A qualified maintenance person must verify the equipment identity, current document revision, "
             "equipment state, and site safety requirements before acting. If sources appear inconsistent, "
             "do not combine or average their instructions; confirm the approved procedure with the equipment owner or manufacturer."
