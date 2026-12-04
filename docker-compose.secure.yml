@@ -1,0 +1,25 @@
+# Start with:
+# docker compose -f docker-compose.yml -f docker-compose.secure.yml up --build
+#
+# Prepare secrets/mosquitto/passwords and secrets/mosquitto/certs first.
+services:
+  mqtt:
+    command: ["mosquitto", "-c", "/mosquitto/config/mosquitto.secure.conf"]
+    ports:
+      - "8883:8883"
+    volumes:
+      - ./infrastructure/mosquitto/mosquitto.secure.conf.example:/mosquitto/config/mosquitto.secure.conf:ro
+      - ./infrastructure/mosquitto/acl.example:/mosquitto/config/acl:ro
+      - ./secrets/mosquitto/passwords:/mosquitto/config/passwords:ro
+      - ./secrets/mosquitto/certs:/mosquitto/certs:ro
+      - plantpulse_mqtt_data:/mosquitto/data
+
+  telemetry-ingestor:
+    environment:
+      MQTT_PORT: "8883"
+      MQTT_USERNAME: ${PLANTPULSE_INGESTOR_USERNAME:?Set PLANTPULSE_INGESTOR_USERNAME in .env}
+      MQTT_PASSWORD: ${PLANTPULSE_INGESTOR_PASSWORD:?Set PLANTPULSE_INGESTOR_PASSWORD in .env}
+      MQTT_TLS_ENABLED: "true"
+      MQTT_TLS_CA_CERT: /run/plantpulse-certs/ca.crt
+    volumes:
+      - ./secrets/mosquitto/certs/ca.crt:/run/plantpulse-certs/ca.crt:ro
