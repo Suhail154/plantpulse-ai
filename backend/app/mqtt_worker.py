@@ -124,6 +124,7 @@ def main():
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
         client_id=settings.mqtt_client_id,
         protocol=mqtt.MQTTv311,
+        clean_session=False,
         manual_ack=True,
     )
     client.on_connect = on_connect
