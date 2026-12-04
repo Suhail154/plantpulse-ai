@@ -3,9 +3,10 @@ import { Activity, AlertTriangle, Bell, BookOpen, Boxes, CheckCircle2, ChevronDo
 import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, getToken, setToken, type Equipment, type Notification, type User, type WorkOrder } from "./lib/api";
 import { FactoryTeamPage, GatewaysPage, AuditPage, SLAPoliciesPage } from "./pages/AdminPages";
+import { InventoryPage } from "./pages/InventoryPage";
 
 type Overview = { downtime_hours: number; downtime_events: number; open_downtime_events: number; mttr_hours: number | null; mtbf_hours: number | null; work_orders_created: number; work_orders_completed: number; anomaly_events: number };
-type NavKey = "overview" | "equipment" | "anomalies" | "preventive" | "work-orders" | "knowledge" | "notifications" | "team" | "gateways" | "audit" | "sla";
+type NavKey = "overview" | "equipment" | "anomalies" | "preventive" | "work-orders" | "knowledge" | "notifications" | "team" | "gateways" | "audit" | "sla" | "inventory";
 const nav = [
   { key: "overview" as NavKey, label: "Overview", icon: LayoutDashboard },
   { key: "equipment" as NavKey, label: "Equipment", icon: Cpu },
@@ -18,6 +19,7 @@ const nav = [
   { key: "gateways" as NavKey, label: "Gateways", icon: Activity },
   { key: "audit" as NavKey, label: "Audit trail", icon: ShieldCheck },
   { key: "sla" as NavKey, label: "SLA policies", icon: Settings },
+  { key: "inventory" as NavKey, label: "Inventory & purchasing", icon: Boxes },
 ];
 const fmt = (value?: string | null) => value ? new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—";
 const titleCase = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
@@ -114,6 +116,7 @@ function App() {
         {page==="preventive"&&<PreventivePage equipment={equipment} plans={plans} refresh={refresh}/>}
         {page==="work-orders"&&(selectedOrder?<WorkOrderDetailPage order={selectedOrder} equipment={equipment} refresh={refresh} onBack={()=>setSelectedOrder(null)}/>:<section><PageHeading eyebrow="MAINTENANCE OPERATIONS" title="Work orders" description="Track assignments, priorities and maintenance progress." action={<button className="btn-primary flex items-center gap-2" onClick={()=>setModal("work-order")}><Plus size={16}/>Create work order</button>}/><div className="grid md:grid-cols-3 gap-4 mt-6"><MiniStat label="Open" value={openOrders.length} icon={<ClipboardList size={17}/>} /><MiniStat label="High / critical" value={openOrders.filter(o=>["high","critical"].includes(o.priority)).length} icon={<AlertTriangle size={17}/>} /><MiniStat label="Completed" value={orders.filter(o=>o.status==="completed").length} icon={<CheckCircle2 size={17}/>} /></div><div className="panel p-4 mt-5"><WorkOrderTable orders={orders} onSelect={setSelectedOrder}/></div></section>)}
         {page==="team"&&user?.role==="factory_admin"&&<FactoryTeamPage/>}
+        {page==="inventory"&&<InventoryPage/>}
         {page==="gateways"&&<GatewaysPage/>}
         {page==="audit"&&user?.role==="factory_admin"&&<AuditPage/>}
         {page==="sla"&&user?.role==="factory_admin"&&<SLAPoliciesPage/>}
