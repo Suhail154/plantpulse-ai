@@ -46,6 +46,40 @@ def _ocr_pdf_pages(raw: bytes, page_indexes: list[int]) -> list[tuple[int, str]]
     return results
 
 
+def _add_extraction_quality_checks(report: dict) -> dict:
+    """Attach conservative review flags; these are not OCR confidence scores."""
+    checks = []
+    total_chars = sum(page.get("characters", 0) for page in report.get("pages", []))
+    if total_chars < 200:
+        checks.append({
+            "code": "very_little_text",
+            "severity": "warning",
+            "message": "The document contains fewer than 200 extracted characters; confirm that the correct file was uploaded.",
+        })
+    if report.get("empty_pages", 0):
+        checks.append({
+            "code": "empty_pages",
+            "severity": "warning",
+            "message": f"{report['empty_pages']} PDF page(s) produced no extractable text.",
+        })
+    sparse_pages = [
+        page["page_number"] for page in report.get("pages", [])
+        if page.get("page_number") is not None and 0 < page.get("characters", 0) < 40
+    ]
+    if sparse_pages:
+        checks.append({
+            "code": "sparse_pages",
+            "severity": "warning",
+            "page_numbers": sparse_pages,
+            "message": "Some pages contain fewer than 40 extracted characters; check for scan, table, or layout extraction problems.",
+        })
+    report["quality_status"] = "review_recommended" if checks else "no_obvious_extraction_issues"
+    report["quality_checks"] = checks
+    report["total_extracted_characters"] = total_chars
+    report["quality_note"] = "Automated text-volume checks only; not an OCR confidence score or a validation of technical content."
+    return report
+
+
 def extract_text_with_diagnostics(filename: str, content_type: str, raw: bytes):
     """Extract page text and return a transparent per-page extraction report."""
     if filename.lower().endswith(".pdf") or content_type == "application/pdf":
@@ -80,7 +114,7 @@ def extract_text_with_diagnostics(filename: str, content_type: str, raw: bytes):
             })
         if not pages:
             raise ValueError("No extractable PDF text was found. If this is a scanned manual, enable OCR and check that Tesseract and the requested language data are installed.")
-        return sorted(pages, key=lambda item: item[0]), {
+        report = {
             "format": "pdf",
             "total_pages": len(original),
             "text_pages": sum(item["method"] == "text" for item in diagnostics),
@@ -88,13 +122,14 @@ def extract_text_with_diagnostics(filename: str, content_type: str, raw: bytes):
             "empty_pages": sum(item["method"] == "no_text" for item in diagnostics),
             "pages": diagnostics,
         }
+        return sorted(pages, key=lambda item: item[0]), _add_extraction_quality_checks(report)
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise ValueError("Text documents must use UTF-8 encoding.") from exc
     if not text.strip():
         raise ValueError("The uploaded document contains no extractable text.")
-    return [(None, text)], {
+    report = {
         "format": "text",
         "total_pages": 1,
         "text_pages": 1,
@@ -102,6 +137,7 @@ def extract_text_with_diagnostics(filename: str, content_type: str, raw: bytes):
         "empty_pages": 0,
         "pages": [{"page_number": None, "method": "text", "characters": len(text), "ocr_attempted": False}],
     }
+    return [(None, text)], _add_extraction_quality_checks(report)
 
 
 def extract_text(filename: str, content_type: str, raw: bytes) -> list[tuple[int | None, str]]:
