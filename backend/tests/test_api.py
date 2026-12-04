@@ -1040,3 +1040,17 @@ def test_equipment_health_is_factory_scoped(client):
     assert result.json()["items"] == []
     assert result.json()["summary"]["total"] == 0
     other.close()
+
+
+def test_equipment_health_exposes_stale_sensor_threshold_and_gateway_list(client):
+    create_motor_and_sensor(client)
+    response = client.get("/api/v1/analytics/equipment-health?stale_after_seconds=60")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["stale_after_seconds"] == 60
+    assert body["summary"]["stale_sensors"] == 1
+    assert body["items"][0]["stale_sensor_count"] == 1
+    assert body["items"][0]["latest_sensors"] == []
+    assert body["gateways"] == []
+    invalid = client.get("/api/v1/analytics/equipment-health?stale_after_seconds=5")
+    assert invalid.status_code == 422
