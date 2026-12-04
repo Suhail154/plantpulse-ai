@@ -141,6 +141,20 @@ _LOCAL_STOP_WORDS = {
 }
 
 
+
+# Canonicalize common maintenance wording so a query and manual can match even
+# when they use different everyday terms. This is intentionally conservative.
+_LOCAL_TERM_CANONICAL = {
+    "heat": "temperature", "hot": "temperature", "overheat": "temperature",
+    "overheating": "temperature", "thermal": "temperature", "temp": "temperature",
+    "vibrate": "vibration", "vibrating": "vibration", "shaking": "vibration",
+    "shake": "vibration", "lubricate": "lubrication", "grease": "lubrication",
+    "oiling": "lubrication", "leak": "leakage", "leaking": "leakage",
+    "noisy": "noise", "sound": "noise", "fault": "failure",
+    "breakdown": "failure", "failed": "failure", "service": "maintenance",
+    "servicing": "maintenance", "amps": "current", "amperage": "current",
+}
+
 def _search_tokens(text: str) -> list[str]:
     tokens = re.findall(r"[a-z0-9]+", text.lower())
     normalized = []
@@ -151,7 +165,7 @@ def _search_tokens(text: str) -> list[str]:
             token = token[:-3] + "y"
         elif len(token) > 4 and token.endswith("s") and not token.endswith(("ss", "us")):
             token = token[:-1]
-        normalized.append(token)
+        normalized.append(_LOCAL_TERM_CANONICAL.get(token, token))
     return normalized
 
 
