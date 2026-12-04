@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     rag_top_k: int = 5
     rag_min_similarity: float = 0.25
     rag_max_upload_mb: int = 20
+    rag_worker_poll_seconds: float = 2.0
+    rag_worker_max_attempts: int = 3
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @property
