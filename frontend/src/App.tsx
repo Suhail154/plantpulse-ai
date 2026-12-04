@@ -299,9 +299,18 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
  const [versions,setVersions]=useState<Record<string,any[]>>({});
  const [expandedVersions,setExpandedVersions]=useState<string[]>([]);
  const [revisionFiles,setRevisionFiles]=useState<Record<string,File|null>>({});
+ const [evaluation,setEvaluation]=useState<any>(null);
+ const [evaluationBusy,setEvaluationBusy]=useState(false);
+ const [evaluationError,setEvaluationError]=useState("");
  async function load(){try{setDocs(await api<any[]>("/knowledge/documents"));}catch(e){setError(e instanceof Error?e.message:"Unable to load documents.");}}
  useEffect(()=>{load();api<Equipment[]>("/equipment").then(setEquipment).catch(()=>setEquipment([]));},[]);
  const selectedEquipment=equipment.find(item=>item.id===selectedEquipmentId);
+ async function runEvaluation(){
+  setEvaluationBusy(true);setEvaluationError("");
+  try{setEvaluation(await api<any>("/knowledge/evaluation/local"));}
+  catch(e){setEvaluationError(e instanceof Error?e.message:"Unable to run local retrieval evaluation.");}
+  finally{setEvaluationBusy(false);}
+ }
  async function checkJobs(){
   if(!pendingJobs.length)return;
   setBusy(true);setError("");
@@ -401,6 +410,28 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
  }
  return <section>
   <PageHeading eyebrow="MAINTENANCE INTELLIGENCE" title="Knowledge base" description="Manage factory manuals stored locally and ask questions grounded in their contents."/>
+
+  <div className="panel p-5 mt-6">
+   <div className="flex flex-wrap items-center justify-between gap-3">
+    <div><h3 className="font-bold">Offline RAG quality check</h3><p className="text-xs muted mt-1">Runs a small, checked-in synthetic motor and pump benchmark. It does not evaluate your factory manuals.</p></div>
+    <button className="btn-ghost text-xs" onClick={runEvaluation} disabled={evaluationBusy}>{evaluationBusy?"Evaluating…":evaluation?"Run again":"Run evaluation"}</button>
+   </div>
+   {evaluationError&&<p className="text-sm text-rose-300 mt-3">{evaluationError}</p>}
+   {evaluation&&<div className="mt-4">
+    <div className="text-xs text-slate-400 mb-3">{evaluation.benchmark} · top {evaluation.metrics.k} results · {evaluation.metrics.evaluated_queries} answerable queries · {evaluation.metrics.unanswerable_queries} unanswerable queries</div>
+    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+     {[
+      ["Precision@k",evaluation.metrics.precision_at_k,true],
+      ["Recall@k",evaluation.metrics.recall_at_k,true],
+      ["Mean reciprocal rank",evaluation.metrics.mean_reciprocal_rank,true],
+      ["False-positive rate",evaluation.metrics.false_positive_rate_on_unanswerable,true],
+      ["Correct abstention",evaluation.metrics.correct_abstention_rate,true],
+      ["Unanswerable tests",evaluation.metrics.unanswerable_queries,false],
+     ].map(([label,value,percent]:any)=><div key={label} className="rounded-lg bg-[#0b1523] p-3"><div className="text-[11px] muted">{label}</div><div className="text-xl font-bold text-teal-300 mt-1">{value===null||value===undefined?"—":percent?(Number(value)*100).toFixed(1)+"%":value}</div></div>)}
+    </div>
+    <p className="text-[11px] text-amber-300/80 mt-3">{evaluation.metrics.note} These scores are fixture checks, not validated industrial accuracy or a guarantee that the assistant will detect every irrelevant query.</p>
+   </div>}
+  </div>
   <div className="grid xl:grid-cols-2 gap-5 mt-6">
    <div className="panel p-5">
     <div className="flex items-center justify-between gap-3"><h3 className="font-bold flex gap-2 items-center"><BookOpen size={17} className="text-teal-300"/>Equipment documents</h3><button className="btn-ghost text-xs" onClick={load} disabled={busy}>Refresh library</button></div>
