@@ -895,3 +895,33 @@ def test_sla_policy_is_factory_scoped(client):
     assert next(x for x in first_factory if x["priority"] == "critical")["response_minutes"] == 15
     assert next(x for x in second_factory if x["priority"] == "critical")["response_minutes"] == 2
     other.close()
+
+
+def test_notification_preferences_quiet_hours_and_delivery_status_api(client):
+    current = client.get("/api/v1/notifications/preferences")
+    assert current.status_code == 200
+    assert current.json()["email_enabled"] is True
+    saved = client.put("/api/v1/notifications/preferences", json={
+        "email_enabled": True,
+        "email_event_types": ["work_order.sla_escalated"],
+        "quiet_hours_start": "22:00",
+        "quiet_hours_end": "07:00",
+        "timezone_name": "Asia/Kolkata",
+    })
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["timezone_name"] == "Asia/Kolkata"
+    assert saved.json()["email_event_types"] == ["work_order.sla_escalated"]
+
+    invalid = client.put("/api/v1/notifications/preferences", json={
+        "email_enabled": True, "quiet_hours_start": "25:00",
+        "quiet_hours_end": "07:00", "timezone_name": "Asia/Kolkata",
+    })
+    assert invalid.status_code == 422
+    invalid_zone = client.put("/api/v1/notifications/preferences", json={
+        "email_enabled": True, "timezone_name": "Mars/Olympus",
+    })
+    assert invalid_zone.status_code == 422
+
+    deliveries = client.get("/api/v1/notifications/email-deliveries")
+    assert deliveries.status_code == 200
+    assert deliveries.json()["items"] == []
