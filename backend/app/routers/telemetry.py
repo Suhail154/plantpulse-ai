@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -30,11 +32,9 @@ def parse_timestamp(raw_value: str) -> datetime:
 
 
 @router.post("/telemetry/upload-csv", status_code=status.HTTP_200_OK)
-async def upload_telemetry_csv(
-    file: UploadFile = File(...),
-    db: Session = Depends(get_db),
-):
+async def upload_telemetry_csv(file: UploadFile = File(...), db: Session = Depends(get_db)):
     if not file.filename or not file.filename.lower().endswith(".csv"):
+        await file.close()
         raise HTTPException(status_code=400, detail="Upload a .csv file.")
 
     raw = await file.read(MAX_UPLOAD_BYTES + 1)
@@ -43,18 +43,15 @@ async def upload_telemetry_csv(
         raise HTTPException(status_code=413, detail="CSV file exceeds the 10 MB upload limit.")
 
     try:
-        text = raw.decode("utf-8-sig")
+        decoded = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise HTTPException(status_code=400, detail="CSV must be UTF-8 encoded.")
 
-    reader = csv.DictReader(io.StringIO(text))
+    reader = csv.DictReader(io.StringIO(decoded))
     headers = set(reader.fieldnames or [])
     missing = sorted(REQUIRED_COLUMNS - headers)
     if missing:
-        raise HTTPException(
-            status_code=400,
-            detail={"message": "CSV is missing required columns.", "missing_columns": missing},
-        )
+        raise HTTPException(status_code=400, detail={"message": "CSV is missing required columns.", "missing_columns": missing})
 
     rows = list(reader)
     if len(rows) > MAX_CSV_ROWS:
@@ -62,14 +59,15 @@ async def upload_telemetry_csv(
 
     sensors = db.scalars(select(Sensor)).all()
     sensors_by_code = {sensor.sensor_code: sensor for sensor in sensors}
-    candidate_readings = []
+    candidates = []
     seen_event_ids = set()
-    errors = []
     duplicate_count = 0
-    valid_count = 0
+    errors = []
 
     for row_number, row in enumerate(rows, start=2):
         try:
+            if None in row:
+                raise ValueError("row contains more values than the CSV header")
             event_id = (row.get("event_id") or "").strip()
             sensor_code = (row.get("sensor_code") or "").strip()
             unit = (row.get("unit") or "").strip()
@@ -85,59 +83,50 @@ async def upload_telemetry_csv(
             value = float((row.get("value") or "").strip())
             if not math.isfinite(value):
                 raise ValueError("value must be a finite number")
-
             if event_id in seen_event_ids:
                 duplicate_count += 1
                 continue
             seen_event_ids.add(event_id)
-            candidate_readings.append(
-                SensorReading(
-                    event_id=event_id,
-                    sensor_id=sensor.id,
-                    recorded_at=recorded_at,
-                    value=value,
-                    unit=unit,
-                    source="csv",
-                )
-            )
+            candidates.append({
+                "id": uuid.uuid4(),
+                "event_id": event_id,
+                "sensor_id": sensor.id,
+                "recorded_at": recorded_at,
+                "value": value,
+                "unit": unit,
+                "source": "csv",
+            })
         except (ValueError, TypeError) as exc:
             if len(errors) < 100:
                 errors.append({"row": row_number, "error": str(exc)})
 
-    candidate_ids = [item.event_id for item in candidate_readings]
-    existing_ids = set()
-    if candidate_ids:
-        existing_ids = set(
-            db.scalars(select(SensorReading.event_id).where(SensorReading.event_id.in_(candidate_ids))).all()
-        )
-
-    new_readings = []
-    for reading in candidate_readings:
-        if reading.event_id in existing_ids:
-            duplicate_count += 1
+    accepted = 0
+    if candidates:
+        dialect = db.bind.dialect.name
+        if dialect == "postgresql":
+            statement = pg_insert(SensorReading).values(candidates).on_conflict_do_nothing(index_elements=["event_id"])
+        elif dialect == "sqlite":
+            statement = sqlite_insert(SensorReading).values(candidates).on_conflict_do_nothing(index_elements=["event_id"])
         else:
-            new_readings.append(reading)
-
-    if new_readings:
-        db.add_all(new_readings)
+            raise HTTPException(status_code=500, detail="Telemetry ingestion is not supported by this database dialect.")
         try:
+            result = db.execute(statement)
             db.commit()
+            accepted = result.rowcount or 0
         except Exception:
             db.rollback()
-            raise HTTPException(
-                status_code=409,
-                detail="Telemetry batch could not be committed. Check event IDs and retry the upload.",
-            )
-    valid_count = len(new_readings)
+            raise HTTPException(status_code=500, detail="Telemetry batch failed and was rolled back. You can safely retry it.")
 
+    duplicate_count += len(candidates) - accepted
+    rejected = len(rows) - accepted - duplicate_count
     return {
         "filename": file.filename,
         "rows_seen": len(rows),
-        "accepted": valid_count,
+        "accepted": accepted,
         "duplicates": duplicate_count,
-        "rejected": len(rows) - valid_count - duplicate_count,
+        "rejected": rejected,
         "errors_returned": len(errors),
-        "errors_truncated": max(0, len(rows) - valid_count - duplicate_count - len(errors)),
+        "errors_truncated": max(0, rejected - len(errors)),
         "row_errors": errors,
     }
 
@@ -151,8 +140,7 @@ def get_equipment_readings(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
-    equipment = db.get(Equipment, equipment_id)
-    if equipment is None:
+    if db.get(Equipment, equipment_id) is None:
         raise HTTPException(status_code=404, detail="Equipment not found.")
     for name, value in (("start", start), ("end", end)):
         if value is not None and (value.tzinfo is None or value.utcoffset() is None):
