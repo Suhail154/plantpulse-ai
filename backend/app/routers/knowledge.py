@@ -183,4 +183,11 @@ def ask_maintenance_question(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Answer generation failed: {type(exc).__name__}") from exc
-    allowed_citations = {item["citation"] for item in citations}\n    if not validate_answer_citations(answer, allowed_citations):\n        return {\n            "answer": "I retrieved relevant maintenance material, but the generated response did not provide verifiable citations. I cannot present it as a grounded answer. Please retry or have a qualified maintenance engineer review the source documents.",\n            "citations": [],\n            "grounded": False,\n        }\n    return {"answer": answer, "citations": citations, "grounded": True}
+    allowed_citations = {item["citation"] for item in citations}
+    if not validate_answer_citations(answer, allowed_citations):
+        return {
+            "answer": "I retrieved relevant maintenance material, but the generated response did not provide verifiable citations. I cannot present it as a grounded answer. Please retry or have a qualified maintenance engineer review the source documents.",
+            "citations": [],
+            "grounded": False,
+        }
+    return {"answer": answer, "citations": citations, "grounded": True}
