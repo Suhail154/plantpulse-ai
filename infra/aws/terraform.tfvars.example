@@ -1,0 +1,13 @@
+aws_region  = "ap-south-1"
+project_name = "plantpulse"
+environment  = "dev"
+
+# Keep services stopped until valid container images have been pushed to ECR.
+api_desired_count      = 0
+frontend_desired_count = 0
+
+# Set an ACM certificate ARN only after creating a domain and certificate.
+certificate_arn = ""
+
+# Restrict this to your own IP/CIDR for an actual deployment.
+allowed_http_cidr = "YOUR_PUBLIC_IP/32"
