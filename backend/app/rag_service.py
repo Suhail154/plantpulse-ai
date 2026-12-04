@@ -205,14 +205,20 @@ def rank_local_chunks(
         for token in tokens:
             frequencies[token] = frequencies.get(token, 0) + 1
         score = 0.0
+        matched_terms = 0
         for term in query_terms:
             frequency = frequencies.get(term, 0)
             if not frequency:
                 continue
+            matched_terms += 1
             df = document_frequency[term]
             inverse_frequency = math.log(1 + (total - df + 0.5) / (df + 0.5))
             denominator = frequency + k1 * (1 - b + b * len(tokens) / max(average_length, 1))
             score += inverse_frequency * (frequency * (k1 + 1) / denominator)
+        # Avoid returning passages that match only a tiny fragment of a long query.
+        # This is a lexical evidence gate, not a probability or correctness score.
+        if matched_terms / len(query_terms) < 0.25:
+            continue
         # Prefer explicitly scoped manuals when the user selected an asset.
         # Generic documents remain eligible as fallbacks, but are not boosted.
         if score > 0:
