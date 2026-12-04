@@ -42,7 +42,7 @@ def stream_environment(monkeypatch):
         assert registration.status_code == 201
         token = registration.json()["access_token"]
         with TestingSession() as db:
-            user_factory = db.query(Factory).filter_by(slug="stream-test-factory").one()
+            user_factory = db.get(Factory, uuid.UUID(registration.json()["factory_id"]))
             equipment = Equipment(
                 factory_id=user_factory.id,
                 equipment_code="STREAM-MTR-01",
