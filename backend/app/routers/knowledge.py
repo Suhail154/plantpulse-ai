@@ -440,5 +440,5 @@ def ask_maintenance_question(
             "grounded": False,
         }
     if any(item["document_status"] != "approved" for item in citations):
-        answer = "REVIEW NOTICE: At least one cited document is not approved. Treat its content as unverified and have an authorized reviewer check the source before acting.\\n\\n" + answer
+        answer = "REVIEW NOTICE: At least one cited document is not approved. Treat its content as unverified and have an authorized reviewer check the source before acting." + chr(10) * 2 + answer
     return {"answer": answer, "citations": citations, "grounded": True}
