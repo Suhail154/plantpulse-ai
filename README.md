@@ -489,6 +489,19 @@ Factory administrators and maintenance engineers can create, assign, and edit wo
 
 This first work-order increment is a task workflow only: spare-parts inventory, labor/time capture, maintenance plans, SLA escalation, notifications, and automatic anomaly-to-work-order creation are not yet implemented.
 
+## M5.2 downtime and operational analytics
+
+Downtime is recorded explicitly by a maintenance engineer or factory administrator; PlantPulse never infers downtime from an anomaly alert. Start an event with `POST /api/v1/equipment/{equipment_id}/downtime` and close it with `POST /api/v1/downtime/{downtime_id}/restore`. Both timestamps must include a timezone. Only one open downtime event is allowed per equipment. List events with `GET /api/v1/equipment/{equipment_id}/downtime`.
+
+Analytics endpoints (all factory-scoped and available to authenticated factory roles):
+- `GET /api/v1/analytics/overview` — downtime hours, event counts, open events, MTTR, cautious MTBF estimate, work-order completion rate, and anomaly count.
+- `GET /api/v1/analytics/equipment` — downtime metrics grouped by equipment.
+- `GET /api/v1/analytics/failures` — anomaly counts by equipment, sensor, and severity. These are not confirmed failures.
+
+Optional `start` and `end` ISO-8601 query parameters define the window; defaults cover the previous 30 days and windows are limited to 366 days. Downtime hours count only the portion overlapping the selected window, including open events. MTTR is the average duration of closed events that started in the window. MTBF is returned only when at least two closed events provide a non-negative operating interval; it is an estimate from recorded events, not a reliability guarantee. Work-order completion rate is completed divided by completed plus cancelled work orders created in the window. A null metric means there is insufficient recorded data.
+
+**Data quality warning:** these metrics are only as complete as manually confirmed downtime start/restoration records. Historical gaps, unrecorded stoppages, and inconsistent time entry will distort the results. No anomaly is automatically counted as a failure or downtime.
+
 ## M4 architecture and limitations
 
 ```text
@@ -586,7 +599,7 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M4.5.5 — device credential expiry enforcement and factory-scoped bounded CSV audit export
 - [ ] M4.5.6 — broker password automation, audit archival/retention, tamper-evident logs, and cross-factory security review
 - [x] M5.1 — factory-scoped maintenance work orders, assignment, role-aware status transitions, and audit events
-- [ ] M5.2 — downtime/MTTR analytics, failure patterns, and operational dashboards
+- [x] M5.2 — explicit factory-scoped downtime events, MTTR/limited MTBF analytics, equipment summaries, and anomaly-pattern APIs
 - [ ] M5.3 — notification/escalation, parts and labor capture, and cloud + factory deployment
 
 ## Safety
