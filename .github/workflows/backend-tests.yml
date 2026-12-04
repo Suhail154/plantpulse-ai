@@ -73,6 +73,18 @@ jobs:
           chunk_id = uuid.uuid4()
           vector_json = "[" + ",".join(["1.0"] + ["0.0"] * 1535) + "]"
           with engine.begin() as connection:
+              # Simulate the old document schema before applying the versioning migration.
+              connection.execute(text("DROP INDEX IF EXISTS ix_knowledge_documents_current"))
+              connection.execute(text(
+                  "ALTER TABLE knowledge_documents "
+                  "DROP CONSTRAINT IF EXISTS uq_knowledge_document_series_version"
+              ))
+              connection.execute(text(
+                  "ALTER TABLE knowledge_documents "
+                  "DROP COLUMN IF EXISTS document_series_id, "
+                  "DROP COLUMN IF EXISTS version_number, "
+                  "DROP COLUMN IF EXISTS is_current"
+              ))
               connection.execute(text(
                   "ALTER TABLE knowledge_chunks "
                   "ALTER COLUMN embedding TYPE json USING embedding::text::json"
