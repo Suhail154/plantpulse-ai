@@ -11,7 +11,8 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Equipment, Sensor, SensorReading
+from app.models import Equipment, Sensor, SensorReading, User
+from app.routers.auth import get_current_user, require_knowledge_editor
 from app.schemas import SensorReadingRead
 
 router = APIRouter(tags=["telemetry"])
@@ -32,7 +33,7 @@ def parse_timestamp(raw_value: str) -> datetime:
 
 
 @router.post("/telemetry/upload-csv", status_code=status.HTTP_200_OK)
-async def upload_telemetry_csv(file: UploadFile = File(...), db: Session = Depends(get_db)):
+async def upload_telemetry_csv(file: UploadFile = File(...), user: User = Depends(require_knowledge_editor), db: Session = Depends(get_db)):
     if not file.filename or not file.filename.lower().endswith(".csv"):
         await file.close()
         raise HTTPException(status_code=400, detail="Upload a .csv file.")
@@ -57,7 +58,7 @@ async def upload_telemetry_csv(file: UploadFile = File(...), db: Session = Depen
     if len(rows) > MAX_CSV_ROWS:
         raise HTTPException(status_code=413, detail=f"CSV exceeds the {MAX_CSV_ROWS} row limit.")
 
-    sensors = db.scalars(select(Sensor)).all()
+    sensors = db.scalars(select(Sensor).join(Equipment, Sensor.equipment_id == Equipment.id).where(Equipment.factory_id == user.factory_id)).all()
     sensors_by_code = {sensor.sensor_code: sensor for sensor in sensors}
     candidates = []
     seen_event_ids = set()
@@ -138,9 +139,10 @@ def get_equipment_readings(
     end: datetime | None = Query(default=None, description="Exclusive ISO-8601 timestamp with timezone"),
     limit: int = Query(default=500, ge=1, le=5000),
     offset: int = Query(default=0, ge=0),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if db.get(Equipment, equipment_id) is None:
+    if db.scalar(select(Equipment).where(Equipment.id == equipment_id, Equipment.factory_id == user.factory_id)) is None:
         raise HTTPException(status_code=404, detail="Equipment not found.")
     for name, value in (("start", start), ("end", end)):
         if value is not None and (value.tzinfo is None or value.utcoffset() is None):
