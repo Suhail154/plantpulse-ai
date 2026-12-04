@@ -12,7 +12,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from app.config import settings
 from app.database import SessionLocal
-from app.models import Equipment, Sensor, SensorReading
+from app.models import DeviceCredential, Equipment, Sensor, SensorReading
 
 logging.basicConfig(
     level=logging.INFO,
@@ -55,13 +55,18 @@ def persist_message(topic: str, payload: dict, source: str = "mqtt") -> bool:
 
     with SessionLocal() as db:
         sensor_record = db.execute(
-            select(Sensor, Equipment.factory_id)
+            select(Sensor, Equipment.factory_id, DeviceCredential)
             .join(Equipment, Sensor.equipment_id == Equipment.id)
-            .where(Sensor.sensor_code == sensor_code)
+            .join(DeviceCredential, DeviceCredential.sensor_id == Sensor.id)
+            .where(
+                Sensor.sensor_code == sensor_code,
+                DeviceCredential.device_code == sensor_code,
+                DeviceCredential.is_active.is_(True),
+            )
         ).one_or_none()
         if sensor_record is None:
-            raise ValueError(f"unknown sensor_code: {sensor_code}")
-        sensor, factory_id = sensor_record
+            raise ValueError(f"unknown or unprovisioned device: {sensor_code}")
+        sensor, factory_id, device = sensor_record
         if unit != sensor.unit:
             raise ValueError(f"unit mismatch: expected {sensor.unit}, received {unit}")
 
@@ -86,6 +91,7 @@ def persist_message(topic: str, payload: dict, source: str = "mqtt") -> bool:
         else:
             raise RuntimeError(f"unsupported database dialect: {dialect}")
         result = db.execute(statement)
+        device.last_seen_at = datetime.now(timezone.utc)
         db.commit()
         return (result.rowcount or 0) == 1
 
