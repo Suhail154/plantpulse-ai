@@ -81,7 +81,7 @@ def persist_message(topic: str, payload: dict, source: str = "mqtt") -> bool:
             )
         elif dialect == "sqlite":
             statement = sqlite_insert(SensorReading).values(**row).on_conflict_do_nothing(
-                index_elements=["event_id"]
+                index_elements=["factory_id", "event_id"]
             )
         else:
             raise RuntimeError(f"unsupported database dialect: {dialect}")
