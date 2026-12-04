@@ -159,7 +159,8 @@ def test_delete_document_removes_its_chunks(client, monkeypatch):
 
     job_id = uploaded.json()["job_id"]
     job_status = client.get(f"/api/v1/knowledge/ingestion-jobs/{job_id}").json()
-    deleted = client.delete(f"/api/v1/knowledge/documents/{job_status["document_id"]}")
+    document_id = job_status["document_id"]
+    deleted = client.delete(f"/api/v1/knowledge/documents/{document_id}")
     assert deleted.status_code == 204
     assert client.get("/api/v1/knowledge/documents").json() == []
 
