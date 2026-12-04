@@ -4,6 +4,7 @@ A queued reading is deleted only after the broker confirms QoS 1 delivery.
 Use the same spool database across restarts so unsent readings are replayed.
 """
 import argparse
+import base64
 import json
 import os
 import sqlite3
@@ -14,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import paho.mqtt.client as mqtt
+from cryptography.hazmat.primitives import serialization
 
 
 class Spool:
@@ -88,6 +90,23 @@ class Spool:
             return db.execute("SELECT COUNT(*) FROM pending_events").fetchone()[0]
 
 
+def canonical_telemetry_bytes(sensor_code: str, payload: dict) -> bytes:
+    signed_fields = {
+        "sensor_code": sensor_code,
+        "event_id": payload.get("event_id"),
+        "timestamp": payload.get("timestamp"),
+        "value": payload.get("value"),
+        "unit": payload.get("unit"),
+    }
+    return json.dumps(signed_fields, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def sign_telemetry(sensor_code: str, payload: dict, private_key_pem: str) -> dict:
+    private_key = serialization.load_pem_private_key(private_key_pem.encode("ascii"), password=None)
+    signature = private_key.sign(canonical_telemetry_bytes(sensor_code, payload))
+    return {**payload, "signature": base64.b64encode(signature).decode("ascii")}
+
+
 def build_client(args) -> mqtt.Client:
     client = mqtt.Client(
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
@@ -131,6 +150,7 @@ def main():
     parser.add_argument("--client-cert", default=os.getenv("PLANTPULSE_MQTT_CLIENT_CERT"))
     parser.add_argument("--client-key", default=os.getenv("PLANTPULSE_MQTT_CLIENT_KEY"))
     parser.add_argument("--client-id", default=os.getenv("PLANTPULSE_MQTT_CLIENT_ID", "gateway-01"))
+    parser.add_argument("--device-private-key", default=os.getenv("PLANTPULSE_DEVICE_PRIVATE_KEY_FILE"), help="Path to one-time provisioned Ed25519 private key PEM")
     parser.add_argument("--max-events", type=int, default=500)
     parser.add_argument("--attempts", type=int, default=3)
     parser.add_argument("--retry-delay", type=float, default=2.0)
@@ -148,6 +168,10 @@ def main():
         "value": args.value,
         "unit": args.unit,
     }
+    if not args.device_private_key:
+        parser.error("--device-private-key or PLANTPULSE_DEVICE_PRIVATE_KEY_FILE is required")
+    private_key_pem = Path(args.device_private_key).read_text(encoding="ascii")
+    payload = sign_telemetry(args.sensor_code, payload, private_key_pem)
     spool.enqueue(topic, payload)
     print(f"Saved event {event_id} locally. Pending queue: {spool.count()}")
 
