@@ -1,3 +1,4 @@
+import hashlib
 import json
 import uuid
 from pathlib import Path
@@ -364,6 +365,31 @@ def download_knowledge_document(document_id: uuid.UUID, user: User = Depends(get
         path = resolve_document_path(document.storage_path)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Stored document is unavailable.") from exc
+    digest = hashlib.sha256()
+    with path.open("rb") as stored_file:
+        for block in iter(lambda: stored_file.read(1024 * 1024), b""):
+            digest.update(block)
+    actual_hash = digest.hexdigest()
+    if actual_hash != document.content_sha256:
+        record_audit(
+            db,
+            factory_id=user.factory_id,
+            actor_user_id=user.id,
+            action="knowledge_document.integrity_check_failed",
+            resource_type="knowledge_document",
+            resource_id=str(document.id),
+            details={
+                "filename": document.filename,
+                "version_number": document.version_number,
+                "expected_sha256": document.content_sha256,
+                "actual_sha256": actual_hash,
+            },
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=409,
+            detail="Stored document failed its SHA-256 integrity check. Do not use this copy; restore it from a trusted original or backup.",
+        )
     return FileResponse(path, media_type=document.content_type, filename=document.filename)
 
 
