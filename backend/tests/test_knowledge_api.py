@@ -9,6 +9,9 @@ from sqlalchemy.pool import StaticPool
 from app.database import Base, get_db
 from app.main import app
 from app.routers import knowledge
+from app import knowledge_ingestion
+from app.models import KnowledgeDocument, KnowledgeIngestionJob
+from sqlalchemy import select
 
 
 @pytest.fixture()
@@ -36,6 +39,17 @@ def client():
     engine.dispose()
 
 
+
+def run_one_ingestion_job(monkeypatch):
+    monkeypatch.setattr(knowledge_ingestion, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
+    db_generator = app.dependency_overrides[get_db]()
+    db = next(db_generator)
+    try:
+        return knowledge_ingestion.process_next_job(db)
+    finally:
+        db.close()
+
+
 def test_upload_text_document_and_prevent_duplicate(client, monkeypatch):
     monkeypatch.setattr(knowledge, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
     content = ("Motor bearing lubrication and inspection procedure. " * 50).encode()
@@ -44,17 +58,19 @@ def test_upload_text_document_and_prevent_duplicate(client, monkeypatch):
         data={"title": "Motor maintenance guide", "equipment_type": "electric_motor"},
         files={"file": ("motor-guide.txt", io.BytesIO(content), "text/plain")},
     )
-    assert first.status_code == 201
-    assert first.json()["chunks_created"] >= 1
-    assert first.json()["duplicate"] is False
+    assert first.status_code == 202
+    assert first.json()["status"] == "queued"
+    assert run_one_ingestion_job(monkeypatch) is True
+    status = client.get(f"/api/v1/knowledge/ingestion-jobs/{first.json()[\"job_id\"]}")
+    assert status.json()["status"] == "succeeded"
 
     second = client.post(
         "/api/v1/knowledge/documents",
         files={"file": ("motor-guide.txt", io.BytesIO(content), "text/plain")},
     )
-    assert second.status_code == 201
+    assert second.status_code == 202
     assert second.json()["duplicate"] is True
-    assert second.json()["id"] == first.json()["id"]
+    assert second.json()["job_id"] == first.json()["job_id"]
 
 
 def test_ask_returns_citations_from_retrieved_document(client, monkeypatch):
@@ -65,7 +81,8 @@ def test_ask_returns_citations_from_retrieved_document(client, monkeypatch):
         "/api/v1/knowledge/documents",
         files={"file": ("bearing.txt", io.BytesIO(content), "text/plain")},
     )
-    assert uploaded.status_code == 201
+    assert uploaded.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
 
     response = client.post(
         "/api/v1/knowledge/ask",
@@ -106,7 +123,8 @@ def test_ask_rejects_unknown_or_missing_citations(client, monkeypatch):
         "/api/v1/knowledge/documents",
         files={"file": ("bearing.txt", io.BytesIO(content), "text/plain")},
     )
-    assert uploaded.status_code == 201
+    assert uploaded.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
 
     unknown = client.post(
         "/api/v1/knowledge/ask",
@@ -134,7 +152,8 @@ def test_delete_document_removes_its_chunks(client, monkeypatch):
         "/api/v1/knowledge/documents",
         files={"file": ("motor.txt", io.BytesIO(content), "text/plain")},
     )
-    assert uploaded.status_code == 201
+    assert uploaded.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
 
     deleted = client.delete(f"/api/v1/knowledge/documents/{uploaded.json()['id']}")
     assert deleted.status_code == 204
