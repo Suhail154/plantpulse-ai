@@ -1,7 +1,7 @@
 import enum
 import uuid
 from datetime import datetime
-from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Index, JSON, LargeBinary, String, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Index, JSON, LargeBinary, String, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
 from pgvector.sqlalchemy import Vector
@@ -279,6 +279,7 @@ class Notification(Base):
     __table_args__ = (
         Index("ix_notifications_factory_recipient_created", "factory_id", "recipient_user_id", "created_at"),
         Index("ix_notifications_factory_recipient_read", "factory_id", "recipient_user_id", "is_read"),
+        Index("uq_notifications_overdue_recipient_resource", "factory_id", "recipient_user_id", "resource_type", "resource_id", unique=True, postgresql_where=text("event_type = 'work_order.overdue'"), sqlite_where=text("event_type = 'work_order.overdue'")),
     )
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
