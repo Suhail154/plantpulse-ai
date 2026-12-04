@@ -1,5 +1,7 @@
 from functools import lru_cache
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
 
 class Settings(BaseSettings):
     app_name: str = "PlantPulse AI"
@@ -12,14 +14,22 @@ class Settings(BaseSettings):
     mqtt_topic: str = "plantpulse/v1/+/telemetry"
     mqtt_client_id: str = "plantpulse-telemetry-ingestor"
     mqtt_keepalive: int = 60
+    mqtt_username: str | None = None
+    mqtt_password: str | None = None
+    mqtt_tls_enabled: bool = False
+    mqtt_tls_ca_cert: str | None = None
+    mqtt_tls_certfile: str | None = None
+    mqtt_tls_keyfile: str | None = None
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @property
     def allowed_origins(self) -> list[str]:
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
 
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
 
 settings = get_settings()
