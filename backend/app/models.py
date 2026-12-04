@@ -1,11 +1,32 @@
 import enum
 import uuid
 from datetime import datetime
-from sqlalchemy import DateTime, Enum, Float, ForeignKey, Index, JSON, LargeBinary, String, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Index, JSON, LargeBinary, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
 from pgvector.sqlalchemy import Vector
 from app.database import Base
+
+class Factory(Base):
+    __tablename__ = "factories"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    slug: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    full_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[str] = mapped_column(String(40), nullable=False, default="technician")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
 
 class EquipmentType(str, enum.Enum):
     electric_motor = "electric_motor"
@@ -97,13 +118,15 @@ class AnomalyEvent(Base):
 class KnowledgeDocument(Base):
     __tablename__ = "knowledge_documents"
     __table_args__ = (
+        UniqueConstraint("factory_id", "content_sha256", name="uq_knowledge_document_factory_hash"),
         UniqueConstraint("document_series_id", "version_number", name="uq_knowledge_document_series_version"),
         Index("ix_knowledge_documents_current", "document_series_id", "is_current"),
     )
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(240), nullable=False)
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
-    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     document_series_id: Mapped[uuid.UUID] = mapped_column(default=uuid.uuid4, nullable=False, index=True)
     version_number: Mapped[int] = mapped_column(default=1, nullable=False)
     is_current: Mapped[bool] = mapped_column(default=True, nullable=False)
@@ -155,6 +178,7 @@ class KnowledgeIngestionJob(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
     title: Mapped[str] = mapped_column(String(240), nullable=False)
     content_type: Mapped[str] = mapped_column(String(100), nullable=False)
