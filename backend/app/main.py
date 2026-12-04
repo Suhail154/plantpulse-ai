@@ -28,7 +28,7 @@ if settings.app_env == "production" and (
 ):
     raise RuntimeError("JWT_SECRET_KEY must be set to a unique secret in production.")
 
-app = FastAPI(title=settings.app_name, version="1.0.0")
+app = FastAPI(\n    title=settings.app_name,\n    version="1.0.0",\n    docs_url=None if settings.app_env == "production" else "/docs",\n    redoc_url=None if settings.app_env == "production" else "/redoc",\n    openapi_url=None if settings.app_env == "production" else "/openapi.json",\n)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
