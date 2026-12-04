@@ -96,3 +96,53 @@ def test_upload_rejects_unsupported_file_type(client):
         files={"file": ("manual.exe", io.BytesIO(b"not a manual"), "application/octet-stream")},
     )
     assert response.status_code == 415
+
+
+def test_ask_rejects_unknown_or_missing_citations(client, monkeypatch):
+    monkeypatch.setattr(knowledge, "create_embeddings", lambda texts: [[1.0, 0.0]])
+    monkeypatch.setattr(knowledge, "answer_with_sources", lambda question, blocks: "The safe limit is 90 C [S99].")
+    content = b"Inspect the bearing using the manufacturer maintenance procedure."
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("bearing.txt", io.BytesIO(content), "text/plain")},
+    )
+    assert uploaded.status_code == 201
+
+    unknown = client.post(
+        "/api/v1/knowledge/ask",
+        data={"question": "How do I inspect the bearing?"},
+    )
+    assert unknown.status_code == 200
+    assert unknown.json()["grounded"] is False
+    assert unknown.json()["citations"] == []
+    assert "could not provide verifiable citations" in unknown.json()["answer"]
+
+    monkeypatch.setattr(knowledge, "answer_with_sources", lambda question, blocks: "Inspect the bearing carefully.")
+    missing = client.post(
+        "/api/v1/knowledge/ask",
+        data={"question": "How do I inspect the bearing?"},
+    )
+    assert missing.status_code == 200
+    assert missing.json()["grounded"] is False
+    assert missing.json()["citations"] == []
+
+
+def test_delete_document_removes_its_chunks(client, monkeypatch):
+    monkeypatch.setattr(knowledge, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
+    content = b"Motor bearing lubrication and inspection instructions."
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("motor.txt", io.BytesIO(content), "text/plain")},
+    )
+    assert uploaded.status_code == 201
+
+    deleted = client.delete(f"/api/v1/knowledge/documents/{uploaded.json()['id']}")
+    assert deleted.status_code == 204
+    assert client.get("/api/v1/knowledge/documents").json() == []
+
+    response = client.post(
+        "/api/v1/knowledge/ask",
+        data={"question": "How should I inspect the motor bearing?"},
+    )
+    assert response.status_code == 200
+    assert response.json()["grounded"] is False
