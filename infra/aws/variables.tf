@@ -152,6 +152,16 @@ variable "worker_desired_counts" {
     condition = lookup(var.worker_desired_counts, "knowledge-ingestion-worker", 0) == 0 || var.openai_api_key_parameter_arn != ""
     error_message = "Enabling knowledge ingestion requires openai_api_key_parameter_arn."
   }
+
+  validation {
+    condition = !var.email_delivery_enabled || (
+      var.smtp_host != "" &&
+      var.smtp_from_email != "" &&
+      var.smtp_username_parameter_arn != "" &&
+      var.smtp_password_parameter_arn != ""
+    )
+    error_message = "Enabling email delivery requires SMTP host, sender, and SSM parameter ARNs for username and password."
+  }
 }
 
 variable "mqtt_host" {
