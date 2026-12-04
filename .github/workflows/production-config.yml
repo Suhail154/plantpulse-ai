@@ -10,6 +10,8 @@ on:
       - "infrastructure/mosquitto/**"
       - ".env.production.example"
       - ".dockerignore"
+      - "docs/PRODUCTION_DEPLOYMENT.md"
+      - "scripts/**"
       - ".github/workflows/production-config.yml"
   pull_request:
     paths:
@@ -31,6 +33,8 @@ jobs:
         run: |
           cp .env.production.example .env.production
           docker compose --env-file .env.production -f docker-compose.production.yml config --quiet
+      - name: Check backup helper shell syntax
+        run: bash -n scripts/*.sh
       - name: Build production backend image
         run: docker build -f backend/Dockerfile -t plantpulse-backend:ci backend
       - name: Build production frontend image
