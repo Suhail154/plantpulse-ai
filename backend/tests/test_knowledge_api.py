@@ -528,3 +528,77 @@ def test_local_rag_evaluation_endpoint_returns_synthetic_fixture_metrics(client)
     assert body["metrics"]["unanswerable_queries"] > 0
     assert "false_positive_rate_on_unanswerable" in body["metrics"]
     assert "correct_abstention_rate" in body["metrics"]
+
+
+def test_knowledge_document_review_lifecycle_and_admin_permissions(client, monkeypatch):
+    from app import knowledge_ingestion
+    monkeypatch.setattr(knowledge_ingestion, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("review-manual.txt", io.BytesIO(b"Motor bearing maintenance inspection procedure."), "text/plain")},
+    )
+    assert uploaded.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+    job = client.get(f"/api/v1/knowledge/ingestion-jobs/{uploaded.json()['job_id']}").json()
+    document_id = job["document_id"]
+
+    library = client.get("/api/v1/knowledge/documents")
+    document = next(item for item in library.json() if item["id"] == document_id)
+    assert document["lifecycle_status"] == "pending_review"
+
+    approved = client.post(
+        f"/api/v1/knowledge/documents/{document_id}/review",
+        data={"status": "approved", "note": "Checked against current OEM revision."},
+    )
+    assert approved.status_code == 200
+    assert approved.json()["lifecycle_status"] == "approved"
+    assert approved.json()["review_note"] == "Checked against current OEM revision."
+
+    versions = client.get(f"/api/v1/knowledge/documents/{document_id}/versions")
+    assert versions.status_code == 200
+    assert versions.json()[0]["lifecycle_status"] == "approved"
+
+    archived = client.post(
+        f"/api/v1/knowledge/documents/{document_id}/review",
+        data={"status": "archived", "note": "Manual withdrawn."},
+    )
+    assert archived.status_code == 200
+    assert archived.json()["lifecycle_status"] == "archived"
+
+    reactivation = client.post(
+        f"/api/v1/knowledge/documents/{document_id}/review",
+        data={"status": "approved"},
+    )
+    assert reactivation.status_code == 409
+
+
+def test_only_factory_admin_can_approve_knowledge_documents(client, monkeypatch):
+    from app import knowledge_ingestion
+    monkeypatch.setattr(knowledge_ingestion, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("engineer-review.txt", io.BytesIO(b"Pump maintenance inspection instructions."), "text/plain")},
+    )
+    assert uploaded.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+    document_id = client.get(f"/api/v1/knowledge/ingestion-jobs/{uploaded.json()['job_id']}").json()["document_id"]
+
+    created = client.post("/api/v1/auth/users", json={
+        "full_name": "Review Engineer",
+        "email": "review-engineer@testfactory.example",
+        "password": "Review-Engineer-Strong-123!",
+        "role": "maintenance_engineer",
+    })
+    assert created.status_code == 201
+    login = client.post("/api/v1/auth/token", data={
+        "username": "review-engineer@testfactory.example",
+        "password": "Review-Engineer-Strong-123!",
+    })
+    original = client.headers["Authorization"]
+    client.headers["Authorization"] = "Bearer " + login.json()["access_token"]
+    denied = client.post(
+        f"/api/v1/knowledge/documents/{document_id}/review",
+        data={"status": "approved"},
+    )
+    assert denied.status_code == 403
+    client.headers["Authorization"] = original
