@@ -225,3 +225,68 @@ def test_audit_logs_are_factory_scoped_and_admin_only(client):
     assert technician.get("/api/v1/audit-logs").status_code == 403
     technician.close()
     other.close()
+
+
+
+def test_device_provisioning_rotation_revocation_and_factory_scope(client):
+    equipment_id = create_motor_and_sensor(client)
+    sensors = client.get(f"/api/v1/equipment/{equipment_id}/sensors")
+    assert sensors.status_code == 200
+    sensor_id = sensors.json()[0]["id"]
+
+    provisioned = client.post("/api/v1/devices", json={"sensor_id": sensor_id})
+    assert provisioned.status_code == 201
+    first = provisioned.json()
+    assert first["broker_username"] == "TEST-MTR-TEMP"
+    assert len(first["one_time_password"]) >= 40
+    assert "one_time_password" not in client.get("/api/v1/devices").json()[0]
+
+    duplicate = client.post("/api/v1/devices", json={"sensor_id": sensor_id})
+    assert duplicate.status_code == 409
+
+    rotated = client.post(f"/api/v1/devices/{first['device_id']}/rotate")
+    assert rotated.status_code == 200
+    assert rotated.json()["one_time_password"] != first["one_time_password"]
+
+    other = TestClient(app)
+    registered = other.post("/api/v1/auth/register", json={
+        "factory_name": "Device Other Factory",
+        "full_name": "Device Other Admin",
+        "email": "device-other@test.example",
+        "password": "Strong-Device-Password-123!",
+    })
+    other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
+    assert other.get("/api/v1/devices").json() == []
+    assert other.delete(f"/api/v1/devices/{first['device_id']}").status_code == 404
+    other.close()
+
+    revoked = client.delete(f"/api/v1/devices/{first['device_id']}")
+    assert revoked.status_code == 204
+    listed = client.get("/api/v1/devices").json()
+    assert listed[0]["is_active"] is False
+    assert listed[0]["revoked_at"] is not None
+
+
+def test_only_factory_admin_can_provision_devices(client):
+    equipment_id = create_motor_and_sensor(client)
+    sensor_id = client.get(f"/api/v1/equipment/{equipment_id}/sensors").json()[0]["id"]
+    other = TestClient(app)
+    registered = other.post("/api/v1/auth/register", json={
+        "factory_name": "Device Role Factory",
+        "full_name": "Device Role Admin",
+        "email": "device-role-admin@test.example",
+        "password": "Strong-Device-Role-Password-123!",
+    })
+    other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
+    other.post("/api/v1/auth/users", json={
+        "full_name": "Technician", "email": "device-tech@test.example",
+        "password": "Strong-Device-Tech-Password-123!", "role": "technician"
+    })
+    technician = TestClient(app)
+    login = technician.post("/api/v1/auth/token", data={
+        "username": "device-tech@test.example", "password": "Strong-Device-Tech-Password-123!"
+    })
+    technician.headers["Authorization"] = "Bearer " + login.json()["access_token"]
+    assert technician.post("/api/v1/devices", json={"sensor_id": sensor_id}).status_code == 403
+    technician.close()
+    other.close()
