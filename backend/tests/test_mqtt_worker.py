@@ -168,3 +168,14 @@ def test_mqtt_rejects_missing_and_tampered_signatures(mqtt_db):
     unsigned = {key: value for key, value in payload.items() if key != "signature"}
     with pytest.raises(ValueError, match="signature is required"):
         mqtt_worker.persist_message(topic, unsigned)
+
+
+
+def test_mqtt_rejects_expired_device_credential(mqtt_db):
+    with mqtt_worker.SessionLocal() as db:
+        device = db.query(DeviceCredential).filter_by(device_code="MQTT-MTR-TEMP").one()
+        device.expires_at = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        db.commit()
+    payload = signed_payload("MQTT-MTR-TEMP", "mqtt-expired-event")
+    with pytest.raises(ValueError, match="credential has expired"):
+        mqtt_worker.persist_message("plantpulse/v1/MQTT-MTR-TEMP/telemetry", payload)
