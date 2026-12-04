@@ -1082,7 +1082,7 @@ def test_equipment_maintenance_context_is_factory_scoped_and_read_only(client):
     other.close()
 
 
-def test_equipment_maintenance_context_combines_live_factory_records(client):
+def test_equipment_maintenance_context_combines_live_factory_records(client, monkeypatch):
     equipment = client.post("/api/v1/equipment", json={
         "equipment_code": "CTX-LIVE-MTR-02",
         "name": "Live context motor",
@@ -1116,6 +1116,32 @@ def test_equipment_maintenance_context_combines_live_factory_records(client):
     })
     assert work_order.status_code == 201
 
+    from app import knowledge_ingestion
+    monkeypatch.setattr(
+        knowledge_ingestion,
+        "create_embeddings",
+        lambda texts: [[1.0, 0.0] for _ in texts],
+    )
+    manual = client.post(
+        "/api/v1/knowledge/documents",
+        data={"title": "CTX-LIVE-MTR-02 approved service manual", "equipment_code": "CTX-LIVE-MTR-02"},
+        files={"file": ("ctx-approved.txt", io.BytesIO(b"Motor bearing service inspection procedure for this asset."), "text/plain")},
+    )
+    assert manual.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+    job = client.get(f"/api/v1/knowledge/ingestion-jobs/{manual.json()['job_id']}")
+    assert job.status_code == 200
+    document_id = job.json()["document_id"]
+
+    response = client.get(f"/api/v1/knowledge/equipment/{equipment_id}/context")
+    assert response.status_code == 200
+    assert response.json()["approved_manuals"] == []
+    reviewed = client.post(
+        f"/api/v1/knowledge/documents/{document_id}/review",
+        data={"status": "approved", "note": "Verified for this asset."},
+    )
+    assert reviewed.status_code == 200
+
     response = client.get(f"/api/v1/knowledge/equipment/{equipment_id}/context")
     assert response.status_code == 200
     body = response.json()
@@ -1124,7 +1150,9 @@ def test_equipment_maintenance_context_combines_live_factory_records(client):
     assert body["recent_work_orders"][0]["title"] == "Review motor temperature trend"
     assert body["recent_work_orders"][0]["priority"] == "high"
     assert body["open_anomalies"] == []
-    assert body["approved_manuals"] == []
+    assert len(body["approved_manuals"]) == 1
+    assert body["approved_manuals"][0]["document_id"] == document_id
+    assert body["approved_manuals"][0]["source_authority"] == "unknown"
 
 def test_knowledge_governance_summary_reports_factory_document_lifecycle(client, monkeypatch):
     from app import knowledge_ingestion
