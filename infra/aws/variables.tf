@@ -118,12 +118,12 @@ variable "worker_desired_counts" {
   description = "Desired task counts. Keep zero until the matching external dependencies and secrets are configured."
   type        = map(number)
   default = {
-    telemetry-ingestor          = 0
-    knowledge-ingestion-worker  = 0
+    telemetry-ingestor            = 0
+    knowledge-ingestion-worker    = 0
     preventive-maintenance-worker = 0
-    overdue-work-order-worker   = 0
-    sla-worker                  = 0
-    email-delivery-worker       = 0
+    overdue-work-order-worker     = 0
+    sla-worker                    = 0
+    email-delivery-worker         = 0
   }
 
   validation {
@@ -149,12 +149,12 @@ variable "worker_desired_counts" {
   }
 
   validation {
-    condition = lookup(var.worker_desired_counts, "knowledge-ingestion-worker", 0) == 0 || var.openai_api_key_parameter_arn != ""
+    condition     = lookup(var.worker_desired_counts, "knowledge-ingestion-worker", 0) == 0 || var.openai_api_key_parameter_arn != ""
     error_message = "Enabling knowledge ingestion requires openai_api_key_parameter_arn."
   }
 
   validation {
-    condition = !var.email_delivery_enabled || (
+    condition = lookup(var.worker_desired_counts, "email-delivery-worker", 0) == 0 || !var.email_delivery_enabled || (
       var.smtp_host != "" &&
       var.smtp_from_email != "" &&
       var.smtp_username_parameter_arn != "" &&
