@@ -148,6 +148,11 @@ class AnomalyEvent(Base):
     threshold: Mapped[float] = mapped_column(Float, nullable=False)
     severity: Mapped[str] = mapped_column(String(16), nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="open", nullable=False)
+    triage_status: Mapped[str] = mapped_column(String(24), default="not_reviewed", nullable=False)
+    triage_recommendation: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    triage_priority: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    triaged_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    triaged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -379,6 +384,7 @@ class WorkOrder(Base):
     sla_resolution_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sla_escalation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     preventive_plan_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("preventive_maintenance_plans.id", ondelete="SET NULL"), nullable=True, index=True)
+    anomaly_event_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("anomaly_events.id", ondelete="SET NULL"), nullable=True, unique=True, index=True)
     maintenance_checklist: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     maintenance_checklist_completed_items: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     maintenance_checklist_notes: Mapped[str | None] = mapped_column(String(1000), nullable=True)
