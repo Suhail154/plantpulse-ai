@@ -851,3 +851,23 @@ The frontend now includes a factory-scoped analytics workspace with a selectable
 The screen consumes the existing `/analytics/overview`, `/analytics/equipment`, and `/analytics/failures` APIs. Date boundaries are sent as timezone-aware timestamps; factory isolation is enforced by the backend. The CSV is generated in the browser from the API response and escapes spreadsheet formula-like values.
 
 Important interpretation notes: anomaly detections are statistical outliers, not confirmed failures. MTTR is based on closed downtime events that started in the selected period. MTBF is an estimate from recorded restoration intervals and remains unavailable when history is insufficient. The UI does not invent a daily trend from aggregate data. Cost trends and scheduled PDF reports are not included in this increment.
+
+
+### M5.6 — Human-reviewed anomaly triage and work-order creation
+
+Anomaly events now support a reviewable maintenance handoff:
+- Maintenance roles can create an evidence-based triage draft from the observed measurement, rolling baseline, unit and severity.
+- The draft suggests a work-order priority; it does not diagnose a failed component or invoke an LLM.
+- A separate, explicit approval request is required before a work order is created.
+- The approved work order snapshots the recommendation, uses the factory's SLA policy (or existing starter defaults), and can optionally be assigned to an active technician in the same factory.
+- A unique anomaly-to-work-order link prevents duplicate work orders for the same anomaly. Repeated approval requests return the already-created work order.
+- Users can dismiss a triage draft; dismissed anomalies cannot be approved through this workflow.
+- Draft, approval and dismissal actions are factory-scoped and audited. Assigned technicians receive an in-app assignment notification.
+
+Endpoints:
+- `POST /api/v1/anomalies/{anomaly_id}/triage` — draft or retrieve a recommendation.
+- `POST /api/v1/anomalies/{anomaly_id}/create-work-order` — explicit human approval and creation; optional `assigned_to_user_id` and timezone-aware `due_at`.
+- `POST /api/v1/anomalies/{anomaly_id}/dismiss-triage` — dismiss a draft.
+- Anomaly list responses now include triage status, recommendation, suggested priority and linked work-order ID.
+
+Safety boundary: this workflow creates maintenance records only. It does not confirm a failure, change equipment state, issue PLC/SCADA commands, or stop machinery. A qualified person must verify the sensor, operating conditions and OEM guidance before performing work.
