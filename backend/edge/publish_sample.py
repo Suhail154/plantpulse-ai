@@ -17,8 +17,11 @@ import paho.mqtt.client as mqtt
 
 
 class Spool:
-    def __init__(self, path: str):
+    def __init__(self, path: str, max_size_mb: float = 512):
         self.path = path
+        self.max_size_bytes = int(max_size_mb * 1024 * 1024)
+        if self.max_size_bytes < 1:
+            raise ValueError("max spool size must be at least 1 byte")
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.execute("""
@@ -40,6 +43,21 @@ class Spool:
 
     def enqueue(self, topic: str, payload: dict) -> None:
         with self._connect() as db:
+            existing = db.execute(
+                "SELECT 1 FROM pending_events WHERE event_id = ?", (payload["event_id"],)
+            ).fetchone()
+            if existing:
+                return
+            disk_bytes = sum(
+                Path(candidate).stat().st_size
+                for candidate in (self.path, self.path + "-wal", self.path + "-shm")
+                if Path(candidate).exists()
+            )
+            if disk_bytes >= self.max_size_bytes:
+                raise RuntimeError(
+                    f"edge spool reached its {self.max_size_bytes} byte limit; "
+                    "preserve the queue and investigate connectivity/storage"
+                )
             db.execute(
                 "INSERT OR IGNORE INTO pending_events(event_id, topic, payload, created_at) VALUES (?, ?, ?, ?)",
                 (
@@ -106,6 +124,7 @@ def main():
     parser.add_argument("--unit", required=True)
     parser.add_argument("--event-id", default=None)
     parser.add_argument("--spool-db", default=os.getenv("PLANTPULSE_SPOOL_DB", "plantpulse-edge-spool.sqlite3"))
+    parser.add_argument("--max-spool-mb", type=float, default=512.0)
     parser.add_argument("--username", default=None)
     parser.add_argument("--password", default=None, help="Prefer PLANTPULSE_MQTT_PASSWORD environment variable")
     parser.add_argument("--ca-cert", default=os.getenv("PLANTPULSE_MQTT_CA_CERT"))
@@ -120,7 +139,7 @@ def main():
     if args.max_events < 1 or args.attempts < 1:
         parser.error("--max-events and --attempts must be positive")
 
-    spool = Spool(args.spool_db)
+    spool = Spool(args.spool_db, max_size_mb=args.max_spool_mb)
     event_id = args.event_id or str(uuid.uuid4())
     topic = f"plantpulse/v1/{args.sensor_code}/telemetry"
     payload = {
