@@ -58,6 +58,18 @@ def process_next_job(db: Session) -> bool:
             select(KnowledgeDocument).where(KnowledgeDocument.content_sha256 == job.content_sha256)
         )
         if document is None:
+            previous = None
+            if job.supersedes_document_id is not None:
+                previous = db.scalar(
+                    select(KnowledgeDocument)
+                    .where(KnowledgeDocument.id == job.supersedes_document_id)
+                    .with_for_update()
+                )
+                if previous is None:
+                    raise ValueError("The document being revised no longer exists.")
+                if not previous.is_current:
+                    raise ValueError("Only the current document version can be revised.")
+                previous.is_current = False
             document = KnowledgeDocument(
                 title=job.title,
                 filename=job.filename,
@@ -65,6 +77,9 @@ def process_next_job(db: Session) -> bool:
                 content_type=job.content_type,
                 equipment_type=job.equipment_type,
                 equipment_code=job.equipment_code,
+                document_series_id=previous.document_series_id if previous else __import__("uuid").uuid4(),
+                version_number=(previous.version_number + 1) if previous else 1,
+                is_current=True,
             )
             db.add(document)
             db.flush()
