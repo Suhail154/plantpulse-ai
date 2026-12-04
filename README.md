@@ -722,3 +722,20 @@ Reservations and stock deductions are transactional. PostgreSQL row locks serial
 - `GET /api/v1/notifications/email-deliveries` shows only the signed-in user's delivery status, attempts, next retry, sent timestamp, and bounded last error. Delivery states include pending, sent, failed, and suppressed.
 - SLA policies now include an escalation delay in minutes. Each work order snapshots its escalation deadline at creation. Once reached, active factory administrators and maintenance engineers receive an idempotent escalation notification (and optional email); changing the policy affects newly created work orders only.
 - Escalation is a single configured step, not a multi-level escalation tree. Quiet hours currently defer email only; in-app escalation is not delayed. SMS/push and provider webhooks are not included.
+
+
+## M5.5 — Preventive maintenance
+
+- Create factory-scoped maintenance plans for an equipment asset with a calendar interval (days), a cumulative operating-hours interval, or both.
+- Runtime schedules must be tied to an explicit sensor on the same asset whose measurement type is `runtime_hours`, `operating_hours`, or `run_hours`, with an hour-based unit. The scheduler uses the latest recorded counter value; it does not estimate runtime from vibration or temperature.
+- A dedicated worker checks due plans every `PREVENTIVE_WORKER_POLL_SECONDS` (default 60 seconds) and creates a linked work order with an immutable checklist snapshot, due date, assignee, and current SLA policy snapshot.
+- The scheduler advances the due threshold and records a unique cycle key/run history so repeated polls do not create duplicate work orders. PostgreSQL row locking is used to reduce concurrent worker races.
+- APIs:
+  - `POST /api/v1/maintenance-plans`
+  - `GET /api/v1/maintenance-plans` and `GET /api/v1/maintenance-plans/{plan_id}`
+  - `PATCH /api/v1/maintenance-plans/{plan_id}`
+  - `GET /api/v1/maintenance-plans/{plan_id}/runs`
+  - `PUT /api/v1/work-orders/{work_order_id}/maintenance-checklist`
+- Technicians can update checklist items only for work orders assigned to them; maintenance engineers and factory admins can update within their factory. Checklist completion is auditable and checklist items are snapshotted when the work order is generated.
+- The worker is included in Docker Compose as `preventive-maintenance-worker`.
+- Current limits: no OEM-specific default plans, parts auto-reservation, calendar UI, multi-step approval, service-hour estimation from sparse telemetry, or external CMMS integration. Runtime counters must be correctly configured and monotonic; factories should validate meter reset/rollover behavior before relying on runtime triggers.
