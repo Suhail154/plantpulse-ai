@@ -133,6 +133,60 @@ def create_embeddings(texts: list[str]) -> list[list[float]]:
     return embeddings
 
 
+
+_LOCAL_STOP_WORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "how",
+    "i", "in", "is", "it", "of", "on", "or", "the", "to", "what", "when",
+    "where", "which", "with", "you", "your",
+}
+
+
+def _search_tokens(text: str) -> list[str]:
+    tokens = re.findall(r"[a-z0-9]+", text.lower())
+    normalized = []
+    for token in tokens:
+        if token in _LOCAL_STOP_WORDS or len(token) < 2:
+            continue
+        if len(token) > 4 and token.endswith("ies"):
+            token = token[:-3] + "y"
+        elif len(token) > 4 and token.endswith("s") and not token.endswith(("ss", "us")):
+            token = token[:-1]
+        normalized.append(token)
+    return normalized
+
+
+def rank_local_chunks(question: str, rows: list[tuple], top_k: int = 5) -> list[tuple[float, object, object]]:
+    """Rank (chunk, document) rows with BM25 for zero-cost offline retrieval."""
+    query_terms = set(_search_tokens(question))
+    if not query_terms or not rows or top_k < 1:
+        return []
+    documents = [_search_tokens(chunk.content) for chunk, _document in rows]
+    average_length = sum(map(len, documents)) / max(len(documents), 1)
+    document_frequency = {
+        term: sum(1 for tokens in documents if term in set(tokens))
+        for term in query_terms
+    }
+    total = len(documents)
+    ranked = []
+    k1, b = 1.5, 0.75
+    for (chunk, document), tokens in zip(rows, documents):
+        frequencies = {}
+        for token in tokens:
+            frequencies[token] = frequencies.get(token, 0) + 1
+        score = 0.0
+        for term in query_terms:
+            frequency = frequencies.get(term, 0)
+            if not frequency:
+                continue
+            df = document_frequency[term]
+            inverse_frequency = math.log(1 + (total - df + 0.5) / (df + 0.5))
+            denominator = frequency + k1 * (1 - b + b * len(tokens) / max(average_length, 1))
+            score += inverse_frequency * (frequency * (k1 + 1) / denominator)
+        if score > 0:
+            ranked.append((score, chunk, document))
+    ranked.sort(key=lambda item: item[0], reverse=True)
+    return ranked[:top_k]
+
 def cosine_similarity(left: list[float], right: list[float]) -> float:
     if len(left) != len(right) or not left:
         return 0.0
@@ -149,14 +203,14 @@ def answer_with_sources(question: str, context_blocks: list[dict]) -> str:
         selected = context_blocks[:3]
         if not selected:
             return "I could not find supporting maintenance-manual excerpts."
-        excerpts = "\\n\\n".join(
+        excerpts = "\n\n".join(
             f"- {block['content'].strip()} [{block['citation']}]"
             for block in selected
         )
         return (
             "I found these potentially relevant passages in the uploaded maintenance documents. "
-            "They are excerpts, not a confirmed diagnosis or a substitute for the equipment-specific procedure:\\n"
-            f"{excerpts}\\n\\n"
+            "They are excerpts, not a confirmed diagnosis or a substitute for the equipment-specific procedure:\n"
+            f"{excerpts}\n\n"
             "A qualified maintenance person should verify applicability, equipment state, and safety requirements."
         )
     if settings.rag_provider != "openai":
