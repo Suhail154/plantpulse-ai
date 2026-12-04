@@ -64,6 +64,18 @@
       "relevant_document_ids": [
         "motor_lubrication"
       ]
+    },
+    {
+      "question": "How do I reset a wireless router password?",
+      "relevant_document_ids": []
+    },
+    {
+      "question": "What is the recommended paint color for a control room?",
+      "relevant_document_ids": []
+    },
+    {
+      "question": "How do I configure payroll tax deductions?",
+      "relevant_document_ids": []
     }
   ]
 }
