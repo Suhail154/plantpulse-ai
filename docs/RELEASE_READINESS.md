@@ -19,6 +19,7 @@ This checklist distinguishes code-level checks from tasks that require an actual
 - [x] Backend CI runs the local release preflight before the test suite.
 - [x] Docker Compose API health checks use dependency readiness (database and document storage), not only process liveness.
 - [x] Disposable local Compose smoke-test workflow and black-box API test script exist.
+- [x] Local preview release notes document included capabilities and limitations.
 - [ ] Complete a successful local Compose smoke-test workflow and retain its run URL.
 - [ ] Run the complete latest CI matrix after the final release-candidate commit and record the run URLs.
 - [ ] Run the production Docker Compose configuration validation on the target host.
