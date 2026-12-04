@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse
 from app.rag_service import (
     answer_with_sources,
     content_hash,
+    find_potential_source_conflicts,
     cosine_similarity,
     rank_local_chunks,
     create_embeddings,
@@ -350,7 +351,13 @@ def ask_maintenance_question(
     citations = []
     for index, (score, chunk, document) in enumerate(selected, start=1):
         citation = f"S{index}"
-        blocks.append({"citation": citation, "content": chunk.content})
+        blocks.append({
+            "citation": citation,
+            "content": chunk.content,
+            "document_id": str(document.id),
+            "document_title": document.title,
+            "page_number": chunk.page_number,
+        })
         citations.append({
             "citation": citation,
             "document_id": str(document.id),
