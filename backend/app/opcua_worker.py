@@ -155,6 +155,8 @@ async def run_gateway():
         raise RuntimeError("OPCUA_ENABLED must be true to start the OPC UA gateway")
     if not settings.opcua_endpoint_url:
         raise RuntimeError("OPCUA_ENDPOINT_URL is required")
+    if settings.app_env.lower() == "production" and not settings.opcua_security_string:
+        raise RuntimeError("OPCUA_SECURITY_STRING with SignAndEncrypt is required in production")
     if settings.opcua_poll_interval_seconds <= 0:
         raise RuntimeError("OPCUA_POLL_INTERVAL_SECONDS must be greater than zero")
 
