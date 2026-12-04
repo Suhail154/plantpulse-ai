@@ -53,3 +53,16 @@ class SensorReading(Base):
     source: Mapped[str] = mapped_column(String(32), default="csv")
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     sensor: Mapped[Sensor] = relationship(back_populates="readings")
+
+
+class GatewayStatus(Base):
+    __tablename__ = "gateway_status"
+
+    gateway_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    protocol: Mapped[str] = mapped_column(String(32), default="opcua")
+    endpoint_url: Mapped[str] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(32), default="disconnected")
+    last_connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
