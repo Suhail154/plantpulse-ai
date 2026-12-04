@@ -107,14 +107,16 @@ async def upload_telemetry_csv(file: UploadFile = File(...), user: User = Depend
     if candidates:
         dialect = db.bind.dialect.name
         if dialect == "postgresql":
-            statement = pg_insert(SensorReading).values(candidates).on_conflict_do_nothing(index_elements=["factory_id", "event_id"])
+            statement = pg_insert(SensorReading).values(candidates).on_conflict_do_nothing(index_elements=["factory_id", "event_id"]).returning(SensorReading.id)
         elif dialect == "sqlite":
-            statement = sqlite_insert(SensorReading).values(candidates).on_conflict_do_nothing(index_elements=["factory_id", "event_id"])
+            statement = sqlite_insert(SensorReading).values(candidates).on_conflict_do_nothing(index_elements=["factory_id", "event_id"]).returning(SensorReading.id)
         else:
             raise HTTPException(status_code=500, detail="Telemetry ingestion is not supported by this database dialect.")
         try:
             result = db.execute(statement)
-            accepted = result.rowcount or 0
+            # Driver rowcount can be -1 for INSERT ... ON CONFLICT on PostgreSQL.
+            # RETURNING provides a portable count of rows actually inserted.
+            accepted = len(result.scalars().all())
         except Exception:
             db.rollback()
             raise HTTPException(status_code=500, detail="Telemetry batch failed and was rolled back. You can safely retry it.")
