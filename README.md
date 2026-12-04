@@ -4,26 +4,115 @@ Industrial monitoring and predictive maintenance for electric motors and pumps.
 
 **Detect problems early. Understand failures. Reduce downtime.**
 
-## Current milestone: M1.3 — Testing and database hardening
+## Current milestone: M2 — Live MQTT telemetry
 
-The backend provides equipment and sensor registration, CSV telemetry ingestion, duplicate-safe inserts, and equipment readings queries.
+PlantPulse now has a development MQTT broker and a separate ingestion worker. The worker validates live sensor messages and stores them in PostgreSQL using the same `sensor_readings` table and event-ID deduplication as CSV ingestion.
 
-### Run with Docker
+## Run locally
 
 1. Install Docker Desktop / Docker Engine with the Compose plugin.
 2. Clone the repository and enter its directory.
 3. Copy `.env.example` to `.env`.
-4. Run:
+4. Start the stack:
 
 ```bash
 docker compose up --build
 ```
 
-The container runs `alembic upgrade head` before starting FastAPI. API: http://localhost:8000  
-Interactive API docs: http://localhost:8000/docs  
-Health check: http://localhost:8000/health
+Services:
+- FastAPI: http://localhost:8000
+- Swagger docs: http://localhost:8000/docs
+- Health check: http://localhost:8000/health
+- MQTT broker: `localhost:1883` (development only)
+- PostgreSQL: `localhost:5432`
 
-### Run backend tests locally
+The API container runs `alembic upgrade head` before startup. The MQTT worker runs as a separate service. View its logs with:
+
+```bash
+docker compose logs -f telemetry-ingestor
+```
+
+## Register equipment and sensors first
+
+The MQTT worker only accepts registered sensor codes. Use Swagger or the REST API:
+
+1. `POST /api/v1/equipment` to register a motor or pump.
+2. `POST /api/v1/equipment/{id}/sensors` to register sensors.
+3. Keep each sensor's configured unit exactly aligned with the device payload.
+
+Example motor sensor:
+- Sensor code: `MTR-001-TEMP`
+- Measurement type: `temperature`
+- Unit: `degC`
+
+## MQTT topic and payload contract
+
+Subscribe pattern:
+
+`plantpulse/v1/+/telemetry`
+
+Each sensor publishes to its own topic:
+
+`plantpulse/v1/{sensor_code}/telemetry`
+
+Example JSON payload:
+
+```json
+{
+  "event_id": "device-serial-001-000045",
+  "timestamp": "2026-12-04T10:15:00Z",
+  "value": 64.2,
+  "unit": "degC"
+}
+```
+
+Requirements:
+- `event_id` must be stable and unique per measurement. Reuse it when retrying the same reading.
+- `timestamp` must be ISO-8601 with a timezone.
+- `value` must be a finite number.
+- `unit` must exactly match the registered sensor unit.
+- The sensor code is taken from the topic and must already exist in PlantPulse.
+- Publish at QoS 1. The ingestion worker subscribes at QoS 1.
+
+The worker uses a stable MQTT client ID, a persistent MQTT 3.1.1 session, and manual acknowledgements. A message is acknowledged after its database transaction commits. Invalid messages are logged and acknowledged so a malformed payload cannot block the queue; transient database failures are logged and cause the worker to disconnect without acknowledging, allowing QoS 1 redelivery. Duplicate event IDs are safely ignored by the database unique constraint.
+
+## Send a test message from the edge publisher
+
+The included publisher is a small example for a gateway or development laptop. It sends one reading; it is not a production hardware driver.
+
+Install its dependency:
+
+```bash
+cd backend/edge
+python -m venv .venv
+# Windows: .venv\\Scripts\\activate
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+After registering sensor `MTR-001-TEMP` with unit `degC`, publish:
+
+```bash
+python publish_sample.py --sensor-code MTR-001-TEMP --value 64.2 --unit degC
+```
+
+If the publisher runs on another computer, set `--host` to the reachable broker address. The example publishes a single test reading and uses a generated event ID.
+
+## CSV telemetry remains supported
+
+Required CSV columns:
+
+`event_id,sensor_code,timestamp,value,unit`
+
+Upload using `POST /api/v1/telemetry/upload-csv` with multipart field `file`. CSV uploads are limited to 10 MB and 50,000 rows.
+
+Read stored data using:
+
+`GET /api/v1/equipment/{id}/readings`
+
+Optional query parameters: `start`, `end`, `limit`, and `offset`.
+
+## Tests
 
 Use Python 3.12:
 
@@ -36,63 +125,35 @@ pip install -r requirements-dev.txt
 PYTHONPATH=. pytest -q
 ```
 
-The API tests use an isolated in-memory SQLite database. Production runs on PostgreSQL; run a PostgreSQL integration test suite before production deployment.
+Tests use an isolated SQLite database. PostgreSQL and broker integration testing is still required before production deployment. GitHub Actions runs the backend tests on pushes and pull requests that change backend files.
 
-### Database migrations
+## Security and deployment warning
 
-Migrations are managed by Alembic. Docker applies migrations automatically before the API starts.
+The checked-in Mosquitto configuration is for local development only:
+- Anonymous MQTT access is enabled.
+- Port 1883 is unencrypted.
+- Do not expose this broker to the public internet or a production factory network.
 
-For an existing development database created by the earlier automatic `create_all` startup, the initial baseline migration uses `checkfirst=True`: it creates missing tables and leaves existing tables in place, then records the baseline. This first baseline is intentionally non-reversible to avoid accidentally dropping existing factory data. Future schema changes must use new, explicit Alembic revisions.
+Before real equipment is connected, configure TLS, per-device credentials, topic ACLs, broker firewall/network segmentation, secret rotation, and monitoring. Use unique client identities per gateway/device. Review retention and message-expiry policy against the plant's data requirements. Edge devices should buffer locally during WAN/cloud outages and replay using the original event IDs.
 
-### Telemetry CSV format
+The current publisher is a protocol example, not an OPC-UA/PLC driver. Any industrial protocol adapter must be read-only by default and validated with the equipment vendor and plant OT/security team.
 
-Required headers:
+## Current limitations
 
-`event_id,sensor_code,timestamp,value,unit`
-
-- `event_id`: stable unique ID generated by the source. Reusing it makes retries safe.
-- `sensor_code`: must match a registered sensor.
-- `timestamp`: ISO-8601 timestamp including timezone, such as `2026-12-04T09:00:00Z`.
-- `value`: finite numeric measurement.
-- `unit`: must exactly match the unit configured for the sensor.
-
-Upload with `POST /api/v1/telemetry/upload-csv` using multipart field `file`. Query readings with `GET /api/v1/equipment/{id}/readings`; optional filters are `start`, `end`, `limit`, and `offset`.
-
-A sample file is available at `sample_data/sensor_readings.csv`. **All sample values are synthetic demonstration data, not measured industrial data.**
-
-### API endpoints
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | `/api/v1/equipment` | Register equipment |
-| GET | `/api/v1/equipment` | List equipment |
-| POST | `/api/v1/equipment/{id}/sensors` | Register a sensor |
-| GET | `/api/v1/equipment/{id}/sensors` | List equipment sensors |
-| POST | `/api/v1/telemetry/upload-csv` | Upload telemetry CSV |
-| GET | `/api/v1/equipment/{id}/readings` | Retrieve readings |
-
-### M1.3 hardening notes
-
-- Database-level `ON CONFLICT DO NOTHING` makes event ingestion idempotent on PostgreSQL and SQLite, including concurrent retries.
-- CSV uploads are limited to 10 MB and 50,000 rows.
-- Invalid records are rejected with up to 100 row-level error details.
-- API startup no longer creates or changes tables; schema changes go through Alembic.
-- Tests cover health, equipment/sensor creation, CSV acceptance, duplicate handling, unit/time validation, and reading queries.
-- The test suite has been added but must be run in CI or a local environment before treating it as passing.
-
-### Current limitations
-
-- This is an early single-factory prototype. Authentication, user roles, and multi-tenant isolation are not implemented.
-- Live MQTT/OPC-UA edge ingestion is a later milestone.
-- Synthetic sample values are for pipeline testing only and must not be used to train or validate a predictive-maintenance model.
-- The system is monitoring-only and does not write to PLCs or control machinery.
+- Single-factory prototype; authentication, user roles, and multi-tenant isolation are not implemented.
+- The MQTT development broker currently allows anonymous connections; production security configuration is not included.
+- This milestone does not yet include a durable edge-side disk queue, OPC-UA connector, MQTT TLS provisioning, broker ACLs, or per-device identity management.
+- Synthetic examples are for pipeline testing only and are not real industrial measurements or model-training data.
+- PlantPulse is monitoring and decision support only. It does not write to PLCs or control machinery.
 
 ## Roadmap
 
 - [x] M1.1 — FastAPI/PostgreSQL foundation, equipment and sensor registry
 - [x] M1.2 — CSV telemetry ingestion, validation, deduplication, and readings API
 - [x] M1.3 — Alembic baseline, idempotent writes, and automated API tests added
-- [ ] M2 — Live edge ingestion (MQTT/OPC-UA gateway)
+- [x] M2.1 — MQTT broker, QoS 1 ingestion worker, and edge publisher example
+- [ ] M2.2 — Authenticated TLS broker, per-device ACLs, edge buffering, and integration tests
+- [ ] M2.3 — OPC-UA read-only gateway and connectivity monitoring
 - [ ] M3 — Baseline anomaly detection for motors and pumps
 - [ ] M4 — Maintenance knowledge base and cited RAG assistant
 - [ ] M5 — Work orders, analytics, and cloud + factory deployment
