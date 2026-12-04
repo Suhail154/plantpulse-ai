@@ -24,6 +24,21 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+  opcua-gateway:
+    build: ./backend
+    command: ["python", "-m", "app.opcua_worker"]
+    profiles: ["opcua"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://plantpulse:plantpulse_dev_password@db:5432/plantpulse
+    volumes:
+      - ./secrets/opcua:/run/plantpulse-opcua:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    restart: unless-stopped
   api:
     build: ./backend
     env_file: .env
