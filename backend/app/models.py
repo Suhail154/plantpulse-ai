@@ -1,7 +1,7 @@
 import enum
 import uuid
 from datetime import datetime
-from sqlalchemy import DateTime, Enum, Float, ForeignKey, Index, JSON, String, UniqueConstraint, func
+from sqlalchemy import DateTime, Enum, Float, ForeignKey, Index, JSON, LargeBinary, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
 from pgvector.sqlalchemy import Vector
@@ -138,3 +138,29 @@ class KnowledgeChunk(Base):
     embedding: Mapped[list] = mapped_column(EmbeddingVector(1536), nullable=False)
     document: Mapped[KnowledgeDocument] = relationship(back_populates="chunks")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class KnowledgeIngestionJob(Base):
+    __tablename__ = "knowledge_ingestion_jobs"
+    __table_args__ = (
+        Index("ix_knowledge_ingestion_jobs_status_created", "status", "created_at"),
+        Index("ix_knowledge_ingestion_jobs_content_hash", "content_sha256"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    title: Mapped[str] = mapped_column(String(240), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    equipment_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    equipment_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    raw_content: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="queued", nullable=False)
+    attempts: Mapped[int] = mapped_column(default=0, nullable=False)
+    last_error: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    document_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("knowledge_documents.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
