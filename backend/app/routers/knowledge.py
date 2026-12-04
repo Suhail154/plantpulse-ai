@@ -16,6 +16,7 @@ from app.document_storage import delete_document_file, resolve_document_path
 from fastapi.responses import FileResponse
 from app.rag_service import (
     answer_with_sources,
+    find_potential_source_conflicts,
     content_hash,
     cosine_similarity,
     rank_local_chunks,
@@ -599,4 +600,23 @@ def ask_maintenance_question(
         }
     if any(item["document_status"] != "approved" for item in citations):
         answer = "REVIEW NOTICE: At least one cited document is not approved. Treat its content as unverified and have an authorized reviewer check the source before acting." + chr(10) * 2 + answer
-    return {"answer": answer, "citations": citations, "grounded": True}
+    potential_discrepancies = find_potential_source_conflicts(blocks)
+    evidence_summary = {
+        "source_count": len({item["document_id"] for item in citations}),
+        "citation_count": len(citations),
+        "document_versions": sorted({
+            f"{item['document_title']} v{item['document_version']}"
+            for item in citations
+        }),
+        "source_authorities": sorted({item["source_authority"] for item in citations}),
+        "contains_unapproved_source": any(item["document_status"] != "approved" for item in citations),
+        "potential_discrepancy_count": len(potential_discrepancies),
+        "note": "Evidence summary describes retrieved sources only; it is not a technical validation or diagnosis.",
+    }
+    return {
+        "answer": answer,
+        "citations": citations,
+        "grounded": True,
+        "evidence_summary": evidence_summary,
+        "potential_discrepancies": potential_discrepancies,
+    }
