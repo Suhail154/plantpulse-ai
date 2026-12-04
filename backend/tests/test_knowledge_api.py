@@ -712,6 +712,58 @@ def test_default_rag_uses_approved_only_and_review_mode_excludes_archived(client
 
 
 
+
+def test_review_mode_retrieval_is_restricted_to_maintenance_roles(client, monkeypatch):
+    monkeypatch.setattr(
+        knowledge_ingestion,
+        "create_embeddings",
+        lambda texts: [[1.0, 0.0] for _ in texts],
+    )
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={
+            "file": (
+                "pending-access-check.txt",
+                io.BytesIO(b"Electric motor bearing inspection and lubrication procedure."),
+                "text/plain",
+            )
+        },
+    )
+    assert uploaded.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+
+    created = client.post("/api/v1/auth/users", json={
+        "full_name": "Access Test Technician",
+        "email": "access-technician@testfactory.example",
+        "password": "Access-Technician-Strong-123!",
+        "role": "technician",
+    })
+    assert created.status_code == 201
+    login = client.post("/api/v1/auth/token", data={
+        "username": "access-technician@testfactory.example",
+        "password": "Access-Technician-Strong-123!",
+    })
+    assert login.status_code == 200
+
+    admin_token = client.headers["Authorization"]
+    client.headers["Authorization"] = "Bearer " + login.json()["access_token"]
+    denied = client.post(
+        "/api/v1/knowledge/ask",
+        data={
+            "question": "How do I inspect motor bearing lubrication?",
+            "include_unapproved": "true",
+        },
+    )
+    assert denied.status_code == 403
+
+    standard = client.post(
+        "/api/v1/knowledge/ask",
+        data={"question": "How do I inspect motor bearing lubrication?"},
+    )
+    assert standard.status_code == 200
+    assert standard.json()["grounded"] is False
+    client.headers["Authorization"] = admin_token
+
 def test_end_to_end_manual_revision_approval_and_equipment_scoped_rag(client, monkeypatch):
     monkeypatch.setattr(
         knowledge_ingestion,
