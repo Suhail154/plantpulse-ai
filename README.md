@@ -1094,3 +1094,8 @@ Factory users can open **Knowledge base → Offline RAG quality check → Run ev
 ### PDF extraction and OCR fallback improvements (M7.15)
 
 PDF ingestion preserves original page numbers and now also attempts OCR on pages whose selectable text is shorter than the configurable `RAG_OCR_MIN_TEXT_CHARS` threshold (default 40 characters), not only completely blank pages. This helps with mixed PDFs where a scanned page contains only a selectable header or footer. OCR text replaces sparse selectable text only when it is longer; otherwise the original extraction is retained. OCR remains limited by `RAG_OCR_MAX_PAGES` and the configured Tesseract language. A PDF with no extractable text now fails with a clear ingestion error rather than silently creating an empty document. This does not guarantee accurate extraction of tables, diagrams, handwriting, or low-quality scans; users must compare extracted content with the original manual.
+
+
+### Per-page document extraction diagnostics (M7.16)
+
+Each successfully ingested knowledge document stores a small extraction report. The Knowledge Base displays counts of text-extracted, OCR-extracted, and empty PDF pages; expanding the report shows each page's method, extracted character count, and whether OCR was attempted. Reports are factory-scoped with the document record and are returned by the normal authenticated document-list API. This helps identify scan-heavy or empty pages before asking maintenance questions. It is not an OCR confidence score and does not validate extracted values; compare important limits, tables, diagrams, and procedures with the original approved manual. Existing documents ingested before this migration may have no report until re-uploaded as a revision.
