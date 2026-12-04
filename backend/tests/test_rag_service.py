@@ -28,4 +28,4 @@ def test_text_extraction_rejects_non_utf8_content():
     import pytest
 
     with pytest.raises(ValueError, match="UTF-8"):
-        extract_text("manual.txt", "text/plain", b"\\xff\\xfe")
+        extract_text("manual.txt", "text/plain", bytes([0xff, 0xfe]))
