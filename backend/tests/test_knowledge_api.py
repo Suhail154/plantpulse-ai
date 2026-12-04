@@ -453,3 +453,49 @@ def test_ask_scopes_results_to_selected_equipment_and_returns_revision_metadata(
     assert all(item["equipment_type"] in {"electric_motor", None} for item in body["citations"])
     motor_citation = next(item for item in body["citations"] if item["equipment_code"] == "MTR-101")
     assert motor_citation["document_version"] == 1
+
+
+def test_document_upload_validates_equipment_scope_against_factory_asset(client):
+    created = client.post("/api/v1/equipment", json={
+        "equipment_code": "MTR-SCOPE-01",
+        "name": "Scope test motor",
+        "equipment_type": "electric_motor",
+    })
+    assert created.status_code == 201
+
+    missing = client.post(
+        "/api/v1/knowledge/documents",
+        data={"equipment_type": "electric_motor", "equipment_code": "UNKNOWN-01"},
+        files={"file": ("manual.txt", io.BytesIO(b"Motor manual contents"), "text/plain")},
+    )
+    assert missing.status_code == 404
+
+    mismatch = client.post(
+        "/api/v1/knowledge/documents",
+        data={"equipment_type": "pump", "equipment_code": "MTR-SCOPE-01"},
+        files={"file": ("manual.txt", io.BytesIO(b"Another motor manual"), "text/plain")},
+    )
+    assert mismatch.status_code == 422
+
+
+def test_duplicate_document_cannot_be_silently_retagged_to_an_asset(client, monkeypatch):
+    created = client.post("/api/v1/equipment", json={
+        "equipment_code": "MTR-DUP-01",
+        "name": "Duplicate scope motor",
+        "equipment_type": "electric_motor",
+    })
+    assert created.status_code == 201
+    content = b"Shared maintenance document contents for scope validation."
+    first = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("shared.txt", io.BytesIO(content), "text/plain")},
+    )
+    assert first.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+
+    retagged = client.post(
+        "/api/v1/knowledge/documents",
+        data={"equipment_type": "electric_motor", "equipment_code": "MTR-DUP-01"},
+        files={"file": ("shared.txt", io.BytesIO(content), "text/plain")},
+    )
+    assert retagged.status_code == 409
