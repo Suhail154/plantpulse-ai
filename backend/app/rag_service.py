@@ -76,7 +76,7 @@ def extract_text_with_diagnostics(filename: str, content_type: str, raw: bytes):
                 "page_number": page_number,
                 "method": method,
                 "characters": len(selected),
-                "ocr_attempted": page_number in ocr_pages,
+                "ocr_attempted": (page_number - 1) in ocr_page_indexes,
             })
         if not pages:
             raise ValueError("No extractable PDF text was found. If this is a scanned manual, enable OCR and check that Tesseract and the requested language data are installed.")
