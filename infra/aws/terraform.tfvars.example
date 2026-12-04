@@ -11,3 +11,26 @@ certificate_arn = ""
 
 # Restrict this to your own IP/CIDR for an actual deployment.
 allowed_http_cidr = "YOUR_PUBLIC_IP/32"
+
+
+# Worker services remain stopped by default. Enable only after dependencies and secrets are configured.
+worker_desired_counts = {
+  telemetry-ingestor            = 0
+  knowledge-ingestion-worker    = 0
+  preventive-maintenance-worker = 0
+  overdue-work-order-worker     = 0
+  sla-worker                    = 0
+  email-delivery-worker         = 0
+}
+
+# Configure these only when enabling the telemetry worker.
+mqtt_host = ""
+
+# Supply ARNs of pre-created SSM SecureString parameters; never put secret values here.
+mqtt_username_parameter_arn = ""
+mqtt_password_parameter_arn = ""
+mqtt_ca_pem_parameter_arn   = ""
+openai_api_key_parameter_arn = ""
+
+# Email delivery is disabled until an SMTP provider and secrets are configured.
+email_delivery_enabled = false
