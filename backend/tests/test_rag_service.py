@@ -281,3 +281,66 @@ def test_local_bm25_matches_grease_to_lubrication():
     ranked = rank_local_chunks("motor grease schedule", rows, top_k=1)
     assert len(ranked) == 1
     assert ranked[0][2] is doc
+
+
+def test_local_bm25_expands_common_maintenance_abbreviations():
+    from types import SimpleNamespace
+    from app.rag_service import rank_local_chunks
+
+    doc = SimpleNamespace(title="Motor inspection")
+    rows = [(
+        SimpleNamespace(content="Inspect motor bearing vibration and temperature readings."),
+        doc,
+    )]
+    ranked = rank_local_chunks("mot brg vib temp", rows, top_k=1)
+    assert len(ranked) == 1
+    assert ranked[0][2] is doc
+
+
+def test_local_bm25_prefers_exact_equipment_manual_over_generic_copy():
+    from types import SimpleNamespace
+    from app.rag_service import rank_local_chunks
+
+    exact = SimpleNamespace(
+        title="Motor MTR-204 manual",
+        equipment_type="electric_motor",
+        equipment_code="MTR-204",
+    )
+    generic = SimpleNamespace(
+        title="Generic motor guide",
+        equipment_type=None,
+        equipment_code=None,
+    )
+    passage = "Motor bearing vibration inspection and lubrication procedure."
+    rows = [
+        (SimpleNamespace(content=passage), generic),
+        (SimpleNamespace(content=passage), exact),
+    ]
+    ranked = rank_local_chunks(
+        "motor bearing vibration inspection",
+        rows,
+        top_k=2,
+        equipment_type="electric_motor",
+        equipment_code="MTR-204",
+    )
+    assert ranked[0][2] is exact
+    assert ranked[0][0] > ranked[1][0]
+
+
+def test_local_bm25_prefers_matching_equipment_type():
+    from types import SimpleNamespace
+    from app.rag_service import rank_local_chunks
+
+    pump = SimpleNamespace(title="Pump guide", equipment_type="pump", equipment_code=None)
+    generic = SimpleNamespace(title="General guide", equipment_type=None, equipment_code=None)
+    passage = "Check seal leakage and discharge pressure."
+    ranked = rank_local_chunks(
+        "check seal leakage and discharge pressure",
+        [
+            (SimpleNamespace(content=passage), generic),
+            (SimpleNamespace(content=passage), pump),
+        ],
+        top_k=2,
+        equipment_type="pump",
+    )
+    assert ranked[0][2] is pump
