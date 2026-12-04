@@ -116,3 +116,9 @@ def answer_with_sources(question: str, context_blocks: list[dict]) -> str:
         ],
     )
     return response.choices[0].message.content or "I could not generate an answer from the supplied sources."
+
+
+def validate_answer_citations(answer: str, allowed_citations: set[str]) -> bool:
+    """Require at least one valid source label and reject every unknown citation label."""
+    cited = set(re.findall(r"\\[(S\\d+)\\]", answer))
+    return bool(cited) and cited.issubset(allowed_citations)
