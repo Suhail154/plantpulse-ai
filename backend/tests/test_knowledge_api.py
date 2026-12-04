@@ -1096,6 +1096,11 @@ def test_equipment_maintenance_context_combines_live_factory_records(client, mon
         json={"sensor_code": "CTX-LIVE-TEMP", "measurement_type": "temperature", "unit": "degC"},
     )
     assert sensor.status_code == 201
+    empty_sensor = client.post(
+        f"/api/v1/equipment/{equipment_id}/sensors",
+        json={"sensor_code": "CTX-LIVE-VIB", "measurement_type": "vibration", "unit": "mm/s"},
+    )
+    assert empty_sensor.status_code == 201
 
     csv_content = (
         "event_id,sensor_code,timestamp,value,unit\n"
@@ -1145,8 +1150,10 @@ def test_equipment_maintenance_context_combines_live_factory_records(client, mon
     response = client.get(f"/api/v1/knowledge/equipment/{equipment_id}/context")
     assert response.status_code == 200
     body = response.json()
-    assert body["latest_readings"][0]["sensor_code"] == "CTX-LIVE-TEMP"
-    assert body["latest_readings"][0]["value"] == 68.5
+    readings_by_sensor = {item["sensor_code"]: item for item in body["latest_readings"]}
+    assert readings_by_sensor["CTX-LIVE-TEMP"]["value"] == 68.5
+    assert readings_by_sensor["CTX-LIVE-VIB"]["value"] is None
+    assert readings_by_sensor["CTX-LIVE-VIB"]["recorded_at"] is None
     assert body["recent_work_orders"][0]["title"] == "Review motor temperature trend"
     assert body["recent_work_orders"][0]["priority"] == "high"
     assert body["open_anomalies"] == []
