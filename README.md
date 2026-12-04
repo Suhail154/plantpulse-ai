@@ -1173,6 +1173,10 @@ The maintenance context response retains every registered sensor even when no te
 
 The equipment-context integration regression now seeds a factory-scoped sensor reading and a reviewed anomaly event, then verifies the combined response returns the sensor, severity, alert status, triage state, and human review note. This confirms the context panel can surface the operational alert and its review context. An anomaly remains a statistical signal, not proof of equipment failure; the recommendation remains a note for a qualified person to evaluate.
 
+### Equipment-context source traceability and manual access (M8.7)
+
+The equipment detail panel now displays the ingestion source beside each latest sensor value, shows work-order due dates when present, and provides an authenticated download action for each current approved manual in scope. Original manual downloads continue through the existing SHA-256 integrity check and audit path. The action is read-only with respect to equipment controls; it does not change the manual lifecycle or work-order state.
+
 ### Local document storage security regression checks (M7.29)
 
 The backend test suite now checks that stored filenames are replaced with content-hash filenames under a factory-specific directory, and that path resolution rejects files outside the configured knowledge root and symlinks that escape that root. A deletion regression confirms an outside file is not removed when an invalid storage path is supplied. These tests cover path-containment behavior in the local storage helper; they are not a full production security audit. Real deployments still require least-privilege filesystem permissions, encrypted and off-host backups, host hardening, secret management, rate limiting, and operational monitoring.
