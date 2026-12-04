@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -44,7 +44,7 @@ async def upload_knowledge_document(
             "id": str(existing.id),
             "title": existing.title,
             "chunks_created": db.scalar(
-                select(__import__("sqlalchemy").func.count(KnowledgeChunk.id)).where(
+                select(func.count(KnowledgeChunk.id)).where(
                     KnowledgeChunk.document_id == existing.id
                 )
             ),
