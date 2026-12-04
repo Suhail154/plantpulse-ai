@@ -1,9 +1,9 @@
 """Durable database-backed maintenance document ingestion worker."""
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,16 @@ logger = logging.getLogger("plantpulse.knowledge_ingestion")
 
 def process_next_job(db: Session) -> bool:
     """Claim and process one queued job. Safe for multiple PostgreSQL workers."""
+    stale_before = datetime.now(timezone.utc) - timedelta(minutes=15)
+    db.execute(
+        update(KnowledgeIngestionJob)
+        .where(
+            KnowledgeIngestionJob.status == "processing",
+            KnowledgeIngestionJob.started_at < stale_before,
+        )
+        .values(status="queued", started_at=None)
+    )
+    db.commit()
     job = db.scalar(
         select(KnowledgeIngestionJob)
         .where(KnowledgeIngestionJob.status == "queued")
@@ -29,6 +39,7 @@ def process_next_job(db: Session) -> bool:
 
     job.status = "processing"
     job.attempts += 1
+    job.started_at = datetime.now(timezone.utc)
     db.commit()
     job_id = job.id
 
@@ -83,6 +94,7 @@ def process_next_job(db: Session) -> bool:
             job.last_error = f"{type(exc).__name__}: {str(exc)}"[:1000]
             if job.attempts < settings.rag_worker_max_attempts:
                 job.status = "queued"
+                job.started_at = None
             else:
                 job.status = "failed"
                 job.finished_at = datetime.now(timezone.utc)
