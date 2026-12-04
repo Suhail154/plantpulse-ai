@@ -37,9 +37,9 @@ def evaluate_local_retrieval(cases: list[dict], corpus: list[dict], top_k: int =
         raise ValueError("At least one evaluation case is required")
     return {
         "evaluated_queries": evaluated,
-        "precision_at_k": round(precision_total / evaluated, 4),
-        "recall_at_k": round(recall_total / evaluated, 4),
-        "mean_reciprocal_rank": round(reciprocal_rank_total / evaluated, 4),
+        "precision_at_k": round(precision_total / evaluated, 4) if evaluated else None,
+        "recall_at_k": round(recall_total / evaluated, 4) if evaluated else None,
+        "mean_reciprocal_rank": round(reciprocal_rank_total / evaluated, 4) if evaluated else None,
         "k": top_k,
         "unanswerable_queries": unanswerable,
         "false_positive_rate_on_unanswerable": round(false_positive / unanswerable, 4) if unanswerable else None,
