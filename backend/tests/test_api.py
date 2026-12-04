@@ -427,3 +427,56 @@ def test_work_order_requires_maintenance_role_and_valid_status(client):
         "equipment_id": equipment_id, "title": "Invalid priority", "priority": "urgent"
     })
     assert invalid.status_code == 422
+
+
+from datetime import datetime, timedelta, timezone
+import uuid
+
+
+def test_downtime_lifecycle_and_analytics(client):
+    equipment_id = create_motor_and_sensor(client)
+    start = (datetime.now(timezone.utc) - timedelta(hours=5)).replace(microsecond=0)
+    restored = start + timedelta(hours=2)
+    created = client.post(f"/api/v1/equipment/{equipment_id}/downtime", json={
+        "started_at": start.isoformat(), "category": "mechanical", "description": "Bearing inspection"
+    })
+    assert created.status_code == 201, created.text
+    event_id = created.json()["id"]
+    duplicate = client.post(f"/api/v1/equipment/{equipment_id}/downtime", json={"started_at": start.isoformat()})
+    assert duplicate.status_code == 409
+    bad_restore = client.post(f"/api/v1/downtime/{event_id}/restore", json={"restored_at": (start - timedelta(minutes=1)).isoformat()})
+    assert bad_restore.status_code == 422
+    closed = client.post(f"/api/v1/downtime/{event_id}/restore", json={"restored_at": restored.isoformat()})
+    assert closed.status_code == 200
+    assert closed.json()["status"] == "closed"
+    listing = client.get(f"/api/v1/equipment/{equipment_id}/downtime")
+    assert len(listing.json()) == 1
+    overview = client.get("/api/v1/analytics/overview", params={
+        "start": (start - timedelta(hours=1)).isoformat(), "end": (restored + timedelta(hours=1)).isoformat()
+    })
+    assert overview.status_code == 200
+    assert overview.json()["downtime_hours"] == 2.0
+    assert overview.json()["mttr_hours"] == 2.0
+    assert overview.json()["mtbf_hours"] is None
+    assert client.get("/api/v1/analytics/equipment").status_code == 200
+    assert client.get("/api/v1/analytics/failures").status_code == 200
+    actions = {row["action"] for row in client.get("/api/v1/audit-logs").json()}
+    assert {"downtime.started", "downtime.restored"} <= actions
+
+
+def test_downtime_rejects_timezone_missing_and_is_factory_scoped(client):
+    equipment_id = create_motor_and_sensor(client)
+    naive = client.post(f"/api/v1/equipment/{equipment_id}/downtime", json={
+        "started_at": "2026-12-04T10:00:00", "category": "test"
+    })
+    assert naive.status_code == 422
+    other = TestClient(app)
+    registered = other.post("/api/v1/auth/register", json={
+        "factory_name": "Downtime Isolation Factory", "full_name": "Other Admin",
+        "email": "downtime-other@test.example", "password": "Strong-Downtime-Other-Password!"
+    })
+    other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
+    assert other.get(f"/api/v1/equipment/{equipment_id}/downtime").status_code == 404
+    assert other.get("/api/v1/analytics/overview").status_code == 200
+    assert other.get("/api/v1/analytics/overview", params={"start": "2026-12-04T00:00:00", "end": "2026-12-05T00:00:00Z"}).status_code == 400
+    other.close()
