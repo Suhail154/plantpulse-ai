@@ -117,6 +117,13 @@ def create_work_order(
     )
     db.add(order)
     db.flush()
+    if order.assigned_to_user_id:
+        create_notification(
+            db, factory_id=user.factory_id, recipient_user_id=order.assigned_to_user_id,
+            event_type="work_order.assigned", title="Work order assigned",
+            message=f"{order.title} has been assigned to you.",
+            resource_type="work_order", resource_id=order.id,
+        )
     record_audit(db, factory_id=user.factory_id, actor_user_id=user.id,
         action="work_order.created", resource_type="work_order", resource_id=str(order.id),
         details={"equipment_id": str(equipment.id), "priority": order.priority, "status": order.status})
@@ -180,6 +187,8 @@ def update_work_order(
     if order is None:
         raise HTTPException(status_code=404, detail="Work order not found.")
     changes = payload.model_dump(exclude_unset=True)
+    previous_assignee = order.assigned_to_user_id
+    previous_status = order.status
     if not changes:
         raise HTTPException(status_code=400, detail="At least one field must be supplied.")
 
@@ -220,6 +229,22 @@ def update_work_order(
     if "assigned_to_user_id" in changes and changes["assigned_to_user_id"] is None and order.status == "assigned":
         order.status = "open"
 
+    if order.assigned_to_user_id and order.assigned_to_user_id != previous_assignee:
+        create_notification(
+            db, factory_id=user.factory_id, recipient_user_id=order.assigned_to_user_id,
+            event_type="work_order.assigned", title="Work order assigned",
+            message=f"{order.title} has been assigned to you.",
+            resource_type="work_order", resource_id=order.id,
+        )
+    if order.status != previous_status:
+        for recipient_id in {order.created_by_user_id, order.assigned_to_user_id} - {None}:
+            create_notification(
+                db, factory_id=user.factory_id, recipient_user_id=recipient_id,
+                event_type=f"work_order.{order.status}",
+                title=f"Work order {order.status.replace('_', ' ')}",
+                message=f"{order.title} is now {order.status.replace('_', ' ')}.",
+                resource_type="work_order", resource_id=order.id,
+            )
     record_audit(db, factory_id=user.factory_id, actor_user_id=user.id,
         action="work_order.updated", resource_type="work_order", resource_id=str(order.id),
         details={"changed_fields": sorted(changes.keys()), "status": order.status})
