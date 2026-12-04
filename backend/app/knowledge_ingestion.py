@@ -1,5 +1,6 @@
 """Durable database-backed maintenance document ingestion worker."""
 import logging
+import uuid
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -77,7 +78,7 @@ def process_next_job(db: Session) -> bool:
                 content_type=job.content_type,
                 equipment_type=job.equipment_type,
                 equipment_code=job.equipment_code,
-                document_series_id=previous.document_series_id if previous else __import__("uuid").uuid4(),
+                document_series_id=previous.document_series_id if previous else uuid.uuid4(),
                 version_number=(previous.version_number + 1) if previous else 1,
                 is_current=True,
             )
