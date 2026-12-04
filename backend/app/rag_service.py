@@ -120,5 +120,5 @@ def answer_with_sources(question: str, context_blocks: list[dict]) -> str:
 
 def validate_answer_citations(answer: str, allowed_citations: set[str]) -> bool:
     """Require at least one valid source label and reject every unknown citation label."""
-    cited = set(re.findall(r"\\[(S\\d+)\\]", answer))
+    cited = set(re.findall(r"\[(S\d+)\]", answer))
     return bool(cited) and cited.issubset(allowed_citations)
