@@ -46,38 +46,68 @@ def _ocr_pdf_pages(raw: bytes, page_indexes: list[int]) -> list[tuple[int, str]]
     return results
 
 
-def extract_text(filename: str, content_type: str, raw: bytes) -> list[tuple[int | None, str]]:
+def extract_text_with_diagnostics(filename: str, content_type: str, raw: bytes):
+    """Extract page text and return a transparent per-page extraction report."""
     if filename.lower().endswith(".pdf") or content_type == "application/pdf":
         reader = PdfReader(BytesIO(raw))
-        pages = []
+        original = {}
         ocr_page_indexes = []
         for index, page in enumerate(reader.pages):
             page_text = (page.extract_text() or "").strip()
-            # Some scanned PDFs contain only a tiny selectable header/footer.
-            # Treat these as sparse and prefer OCR when it yields richer text.
+            original[index + 1] = page_text
             if settings.rag_ocr_enabled and index < settings.rag_ocr_max_pages and len(page_text) < settings.rag_ocr_min_text_chars:
                 ocr_page_indexes.append(index)
-            if page_text:
-                pages.append((index + 1, page_text))
-        if ocr_page_indexes:
-            ocr_pages = dict(_ocr_pdf_pages(raw, ocr_page_indexes))
-            pages = [
-                (page_number, ocr_pages.get(page_number, page_text)
-                 if len(ocr_pages.get(page_number, "")) > len(page_text) else page_text)
-                for page_number, page_text in pages
-            ]
-            existing_numbers = {page_number for page_number, _ in pages}
-            pages.extend((page_number, page_text) for page_number, page_text in ocr_pages.items() if page_number not in existing_numbers)
+        ocr_pages = dict(_ocr_pdf_pages(raw, ocr_page_indexes)) if ocr_page_indexes else {}
+        pages = []
+        diagnostics = []
+        for page_number, page_text in original.items():
+            ocr_text = ocr_pages.get(page_number, "")
+            if len(ocr_text) > len(page_text):
+                selected, method = ocr_text, "ocr"
+            elif page_text:
+                selected, method = page_text, "text"
+            elif ocr_text:
+                selected, method = ocr_text, "ocr"
+            else:
+                selected, method = "", "no_text"
+            if selected:
+                pages.append((page_number, selected))
+            diagnostics.append({
+                "page_number": page_number,
+                "method": method,
+                "characters": len(selected),
+                "ocr_attempted": page_number in ocr_pages,
+            })
         if not pages:
             raise ValueError("No extractable PDF text was found. If this is a scanned manual, enable OCR and check that Tesseract and the requested language data are installed.")
-        return sorted(pages, key=lambda item: item[0])
+        return sorted(pages, key=lambda item: item[0]), {
+            "format": "pdf",
+            "total_pages": len(original),
+            "text_pages": sum(item["method"] == "text" for item in diagnostics),
+            "ocr_pages": sum(item["method"] == "ocr" for item in diagnostics),
+            "empty_pages": sum(item["method"] == "no_text" for item in diagnostics),
+            "pages": diagnostics,
+        }
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise ValueError("Text documents must use UTF-8 encoding.") from exc
     if not text.strip():
         raise ValueError("The uploaded document contains no extractable text.")
-    return [(None, text)]
+    return [(None, text)], {
+        "format": "text",
+        "total_pages": 1,
+        "text_pages": 1,
+        "ocr_pages": 0,
+        "empty_pages": 0,
+        "pages": [{"page_number": None, "method": "text", "characters": len(text), "ocr_attempted": False}],
+    }
+
+
+def extract_text(filename: str, content_type: str, raw: bytes) -> list[tuple[int | None, str]]:
+    """Backward-compatible extraction helper returning only page text."""
+    pages, _ = extract_text_with_diagnostics(filename, content_type, raw)
+    return pages
 
 
 def split_into_chunks(pages: list[tuple[int | None, str]], chunk_size: int = 1200, overlap: int = 180):
