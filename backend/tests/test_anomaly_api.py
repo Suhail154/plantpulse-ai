@@ -126,3 +126,96 @@ def test_anomaly_records_are_not_visible_across_factories(client):
     assert other.post(f"/api/v1/equipment/{equipment_id}/anomalies/analyze").status_code == 404
     assert other.get(f"/api/v1/equipment/{equipment_id}/anomalies").status_code == 404
     other.close()
+
+
+def test_anomaly_triage_requires_review_and_creates_only_one_work_order(client):
+    equipment = client.post("/api/v1/equipment", json={
+        "equipment_code": "TRIAGE-MTR-01", "name": "Triage motor",
+        "equipment_type": "electric_motor",
+    })
+    assert equipment.status_code == 201
+    equipment_id = equipment.json()["id"]
+    sensor = client.post(f"/api/v1/equipment/{equipment_id}/sensors", json={
+        "sensor_code": "TRIAGE-TEMP", "measurement_type": "temperature", "unit": "degC",
+    })
+    assert sensor.status_code == 201
+    start = datetime.now(timezone.utc) - timedelta(minutes=30)
+    rows = ["event_id,sensor_code,timestamp,value,unit"]
+    for index in range(25):
+        timestamp = (start + timedelta(minutes=index)).isoformat()
+        value = 50.0 if index < 24 else 95.0
+        rows.append(f"triage-{index},TRIAGE-TEMP,{timestamp},{value},degC")
+    upload = client.post("/api/v1/telemetry/upload-csv",
+        files={"file": ("triage.csv", io.BytesIO(("\\n".join(rows)+"\\n").encode()), "text/csv")})
+    assert upload.status_code == 200
+    analysis = client.post(
+        f"/api/v1/equipment/{equipment_id}/anomalies/analyze",
+        params={"minimum_baseline_points": 20, "baseline_window": 50},
+    )
+    assert analysis.status_code == 200 and analysis.json()["new_anomalies"] == 1
+    alerts = client.get(f"/api/v1/equipment/{equipment_id}/anomalies")
+    anomaly_id = alerts.json()[0]["id"]
+
+    premature = client.post(f"/api/v1/anomalies/{anomaly_id}/create-work-order", json={})
+    assert premature.status_code == 409
+
+    draft = client.post(f"/api/v1/anomalies/{anomaly_id}/triage")
+    assert draft.status_code == 200
+    assert draft.json()["triage_status"] == "pending_review"
+    assert "statistical deviation" in draft.json()["recommendation"]
+    assert draft.json()["priority"] == "critical"
+
+    approved = client.post(f"/api/v1/anomalies/{anomaly_id}/create-work-order", json={})
+    assert approved.status_code == 201
+    assert approved.json()["created"] is True
+    work_order_id = approved.json()["work_order_id"]
+    order = client.get(f"/api/v1/work-orders/{work_order_id}")
+    assert order.status_code == 200
+    assert order.json()["priority"] == "critical"
+    assert order.json()["status"] == "open"
+
+    repeated = client.post(f"/api/v1/anomalies/{anomaly_id}/create-work-order", json={})
+    assert repeated.status_code == 201
+    assert repeated.json()["created"] is False
+    assert repeated.json()["work_order_id"] == work_order_id
+    assert client.get(f"/api/v1/equipment/{equipment_id}/anomalies").json()[0]["triage_status"] == "work_order_created"
+
+
+def test_anomaly_triage_is_factory_scoped_and_dismissal_blocks_approval(client):
+    equipment = client.post("/api/v1/equipment", json={
+        "equipment_code": "TRIAGE-ISO-MTR", "name": "Isolation motor",
+        "equipment_type": "electric_motor",
+    })
+    equipment_id = equipment.json()["id"]
+    sensor = client.post(f"/api/v1/equipment/{equipment_id}/sensors", json={
+        "sensor_code": "TRIAGE-ISO-TEMP", "measurement_type": "temperature", "unit": "degC",
+    })
+    assert sensor.status_code == 201
+    start = datetime.now(timezone.utc) - timedelta(minutes=30)
+    rows = ["event_id,sensor_code,timestamp,value,unit"]
+    for index in range(25):
+        timestamp = (start + timedelta(minutes=index)).isoformat()
+        value = 50.0 if index < 24 else 95.0
+        rows.append(f"triage-iso-{index},TRIAGE-ISO-TEMP,{timestamp},{value},degC")
+    upload = client.post("/api/v1/telemetry/upload-csv",
+        files={"file": ("triage-iso.csv", io.BytesIO(("\\n".join(rows)+"\\n").encode()), "text/csv")})
+    assert upload.status_code == 200
+    client.post(f"/api/v1/equipment/{equipment_id}/anomalies/analyze",
+        params={"minimum_baseline_points": 20, "baseline_window": 50})
+    anomaly_id = client.get(f"/api/v1/equipment/{equipment_id}/anomalies").json()[0]["id"]
+
+    dismissed = client.post(f"/api/v1/anomalies/{anomaly_id}/dismiss-triage")
+    assert dismissed.status_code == 200
+    assert dismissed.json()["triage_status"] == "dismissed"
+    assert client.post(f"/api/v1/anomalies/{anomaly_id}/create-work-order", json={}).status_code == 409
+
+    other = TestClient(app)
+    registered = other.post("/api/v1/auth/register", json={
+        "factory_name": "Other Triage Factory", "full_name": "Other Admin",
+        "email": "other-triage@test.example", "password": "Strong-Other-Triage-Password-123!",
+    })
+    assert registered.status_code == 201
+    other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
+    assert other.post(f"/api/v1/anomalies/{anomaly_id}/triage").status_code == 404
+    assert other.post(f"/api/v1/anomalies/{anomaly_id}/create-work-order", json={}).status_code == 404
+    other.close()
