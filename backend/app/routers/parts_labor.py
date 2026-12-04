@@ -140,6 +140,33 @@ def list_parts(
     return result
 
 
+@router.get("/parts/reorder-alerts")
+def list_reorder_alerts(
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    parts = db.scalars(select(PartInventory).where(
+        PartInventory.factory_id == user.factory_id,
+        PartInventory.reorder_level > 0,
+    ).order_by(PartInventory.name).limit(limit).offset(offset)).all()
+    alerts = []
+    for part in parts:
+        reserved = reserved_quantity(db, user.factory_id, part.id)
+        available = Decimal(part.quantity_on_hand) - reserved
+        if available <= Decimal(part.reorder_level):
+            alerts.append({
+                "part_id": str(part.id), "part_number": part.part_number,
+                "name": part.name, "unit": part.unit,
+                "quantity_on_hand": float(part.quantity_on_hand),
+                "reserved_quantity": float(reserved), "available_quantity": float(available),
+                "reorder_level": float(part.reorder_level),
+                "shortfall": float(max(Decimal("0"), Decimal(part.reorder_level) - available)),
+            })
+    return {"items": alerts, "count": len(alerts),
+            "note": "Available quantity excludes active work-order reservations. These are reorder-point alerts, not automatically generated purchase orders."}
+
+
 @router.post("/parts/{part_id}/adjustments")
 def adjust_stock(
     part_id: uuid.UUID, payload: StockAdjustment,
@@ -414,7 +441,7 @@ def work_order_costs(
     part_total = sum((Decimal(row.quantity) * Decimal(row.unit_cost_snapshot) for row in part_rows), Decimal("0"))
     labor_total = sum((Decimal(row.hours) * Decimal(row.hourly_rate) for row in labor_rows), Decimal("0"))
     return {
-        "work_order_id": str(order.id), "currency": None,
+        "work_order_id": str(order.id), "currency": db.get(__import__("app.models", fromlist=["Factory"]).Factory, user.factory_id).currency_code,
         "parts_cost": round(float(part_total), 2), "labor_cost": round(float(labor_total), 2),
         "total_cost": round(float(part_total + labor_total), 2),
         "parts_lines": len(part_rows), "labor_entries": len(labor_rows),
