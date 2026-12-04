@@ -244,7 +244,7 @@ def cosine_similarity(left: list[float], right: list[float]) -> float:
 def find_potential_source_conflicts(context_blocks: list[dict]) -> list[dict]:
     """Flag cautious numeric discrepancies across distinct source documents."""
     measurement_pattern = re.compile(
-        r"(?<![a-z0-9])(-?\\d+(?:\\.\\d+)?)\\s*(°\\s*c|celsius|bar|psi|kpa|mpa|mm|cm|inches|inch|rpm|hz|amps?|a)\\b",
+        r"(?<![a-z0-9])(-?\d+(?:\.\d+)?)\s*(°\s*c|celsius|bar|psi|kpa|mpa|mm|cm|inches|inch|rpm|hz|amps?|a)\b",
         re.IGNORECASE,
     )
     findings = []
