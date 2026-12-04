@@ -7,11 +7,13 @@ import { InventoryPage } from "./pages/InventoryPage";
 import { WorkOrderCosts } from "./pages/WorkOrderCosts";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { EquipmentHealthPage } from "./pages/EquipmentHealthPage";
+import { DemoModePage } from "./pages/DemoModePage";
 
 type Overview = { downtime_hours: number; downtime_events: number; open_downtime_events: number; mttr_hours: number | null; mtbf_hours: number | null; work_orders_created: number; work_orders_completed: number; anomaly_events: number };
-type NavKey = "overview" | "equipment" | "anomalies" | "preventive" | "work-orders" | "knowledge" | "notifications" | "team" | "gateways" | "audit" | "sla" | "inventory" | "analytics" | "equipment-health";
+type NavKey = "overview" | "equipment" | "anomalies" | "preventive" | "work-orders" | "knowledge" | "notifications" | "team" | "gateways" | "audit" | "sla" | "inventory" | "analytics" | "equipment-health" | "demo";
 const nav = [
   { key: "overview" as NavKey, label: "Overview", icon: LayoutDashboard },
+  { key: "demo" as NavKey, label: "Factory demo", icon: Zap },
   { key: "analytics" as NavKey, label: "Analytics & reports", icon: Activity },
   { key: "equipment" as NavKey, label: "Equipment", icon: Cpu },
   { key: "equipment-health" as NavKey, label: "Equipment health", icon: Gauge },
@@ -187,6 +189,7 @@ function App() {
       {mobileMenu&&<div className="mobile-nav p-3 border-b border-slate-800 gap-2 flex-wrap">{nav.filter(item=>!["team","audit","sla"].includes(item.key)||user?.role==="factory_admin").map(n=><button key={n.key} onClick={()=>{setPage(n.key);setMobileMenu(false)}} className="btn-ghost text-xs">{n.label}</button>)}</div>}
       <div className="p-8 content-wrap max-w-[1600px] mx-auto">
         {error&&<div className="mb-5 p-3 rounded-lg border border-rose-400/20 bg-rose-400/10 text-rose-200 text-sm flex justify-between">{error}<button onClick={()=>setError("")}><X size={16}/></button></div>}
+        {page==="demo"&&<DemoModePage/>}
         {page==="overview"&&<OverviewPage overview={overview} equipment={equipment} orders={orders} notifications={notifications} setPage={setPage} refresh={refresh}/>}
         {page==="analytics"&&<AnalyticsPage/>}
         {page==="equipment-health"&&<EquipmentHealthPage onOpenEquipment={(id)=>{const item=equipment.find(x=>x.id===id);if(item){setSelectedEquipment(item);setPage("equipment");}}}/>}
