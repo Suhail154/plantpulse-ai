@@ -12,6 +12,10 @@ PlantPulse accepts CSV, MQTT, and read-only OPC UA telemetry. M3 adds an explain
 
 RAG runs in zero-cost local mode by default (`RAG_PROVIDER=local`). Local mode uses dependency-free feature-hashed lexical vectors and returns cited source excerpts rather than a generated diagnosis; it is a retrieval baseline, not semantic understanding. No OpenAI key or paid model call is required. Set `RAG_PROVIDER=openai` only if you intentionally configure a paid API key. Original uploaded PDF, TXT, and Markdown manuals are retained in the Docker named volume `plantpulse_knowledge_data`. The API and ingestion worker share this volume; the database stores a tenant-scoped storage path and the RAG chunks/embeddings. Download is authenticated and factory-scoped at `GET /api/v1/knowledge/documents/{document_id}/download`. Deleting a document removes its stored original after the database transaction commits. Back up both PostgreSQL and the `plantpulse_knowledge_data` volume; a database backup alone does not contain the original files. This is local single-host storage, not a substitute for encrypted off-host backups or production object storage.
 
+## Beginner setup guide
+
+For a step-by-step walkthrough from downloading the repository to opening PlantPulse AI in VS Code and running it locally, see the [How to Run guide (PDF)](docs/how-to-run.pdf) or the [Markdown version](docs/how-to-run.md).
+
 ## Run locally (development)
 
 1. Install Docker Desktop / Docker Engine with the Compose plugin.
