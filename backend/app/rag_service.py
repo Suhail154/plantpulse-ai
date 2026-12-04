@@ -254,7 +254,9 @@ def answer_with_sources(question: str, context_blocks: list[dict]) -> str:
             "I found these potentially relevant passages in the uploaded maintenance documents. "
             "They are excerpts, not a confirmed diagnosis or a substitute for the equipment-specific procedure:\n"
             f"{excerpts}\n\n"
-            "A qualified maintenance person should verify applicability, equipment state, and safety requirements."
+            "A qualified maintenance person should verify applicability, equipment state, and safety requirements. "
+            "If cited documents contain different limits or procedures, do not combine or average them; "
+            "confirm the currently approved revision with the equipment owner or manufacturer."
         )
     if settings.rag_provider != "openai":
         raise RuntimeError("RAG_PROVIDER must be either 'local' or 'openai'.")
