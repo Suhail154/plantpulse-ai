@@ -52,24 +52,6 @@ def upgrade():
         {"id": uuid.UUID(LEGACY_FACTORY_ID)},
     )
 
-    if inspector.has_table("knowledge_documents"):
-        unique_constraints = sa.inspect(bind).get_unique_constraints("knowledge_documents")
-        legacy_hash_constraint = next(
-            (item["name"] for item in unique_constraints if item.get("column_names") == ["content_sha256"]),
-            None,
-        )
-        if legacy_hash_constraint:
-            op.drop_constraint(legacy_hash_constraint, "knowledge_documents", type_="unique")
-        if not any(
-            item.get("column_names") == ["factory_id", "content_sha256"]
-            for item in sa.inspect(bind).get_unique_constraints("knowledge_documents")
-        ):
-            op.create_unique_constraint(
-                "uq_knowledge_document_factory_hash",
-                "knowledge_documents",
-                ["factory_id", "content_sha256"],
-            )
-
     for table in ("knowledge_documents", "knowledge_ingestion_jobs"):
         if not inspector.has_table(table):
             continue
@@ -90,6 +72,24 @@ def upgrade():
             )
             op.alter_column(table, "factory_id", nullable=False)
             op.create_index(f"ix_{table}_factory_id", table, ["factory_id"])
+
+    if inspector.has_table("knowledge_documents"):
+        unique_constraints = sa.inspect(bind).get_unique_constraints("knowledge_documents")
+        legacy_hash_constraint = next(
+            (item["name"] for item in unique_constraints if item.get("column_names") == ["content_sha256"]),
+            None,
+        )
+        if legacy_hash_constraint:
+            op.drop_constraint(legacy_hash_constraint, "knowledge_documents", type_="unique")
+        if not any(
+            item.get("column_names") == ["factory_id", "content_sha256"]
+            for item in sa.inspect(bind).get_unique_constraints("knowledge_documents")
+        ):
+            op.create_unique_constraint(
+                "uq_knowledge_document_factory_hash",
+                "knowledge_documents",
+                ["factory_id", "content_sha256"],
+            )
 
 
 def downgrade():
