@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.anomaly_detection import detect_sequential_anomalies
 from app.database import get_db
-from app.models import AnomalyEvent, Equipment, Sensor, SensorReading
+from app.models import AnomalyEvent, Equipment, Sensor, SensorReading, User
+from app.routers.auth import get_current_user, require_knowledge_editor
 
 router = APIRouter(tags=["anomalies"])
 
@@ -22,10 +23,11 @@ def analyze_equipment(
     minimum_baseline_points: int = Query(default=20, ge=5, le=1000),
     baseline_window: int = Query(default=200, ge=20, le=2000),
     threshold: float = Query(default=3.5, gt=0, le=20),
+    user: User = Depends(require_knowledge_editor),
     db: Session = Depends(get_db),
 ):
     """Run a causal rolling baseline; each reading is compared only with earlier data."""
-    equipment = db.get(Equipment, equipment_id)
+    equipment = db.scalar(select(Equipment).where(Equipment.id == equipment_id, Equipment.factory_id == user.factory_id))
     if equipment is None:
         raise HTTPException(status_code=404, detail="Equipment not found.")
     if baseline_window < minimum_baseline_points:
@@ -107,9 +109,10 @@ def list_equipment_anomalies(
     equipment_id: uuid.UUID,
     status: str | None = Query(default=None, pattern="^(open|acknowledged)$"),
     limit: int = Query(default=100, ge=1, le=1000),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if db.get(Equipment, equipment_id) is None:
+    if db.scalar(select(Equipment).where(Equipment.id == equipment_id, Equipment.factory_id == user.factory_id)) is None:
         raise HTTPException(status_code=404, detail="Equipment not found.")
     statement = (
         select(AnomalyEvent, Sensor.sensor_code, Sensor.measurement_type)
@@ -141,8 +144,8 @@ def list_equipment_anomalies(
 
 
 @router.post("/anomalies/{anomaly_id}/acknowledge")
-def acknowledge_anomaly(anomaly_id: uuid.UUID, db: Session = Depends(get_db)):
-    event = db.get(AnomalyEvent, anomaly_id)
+def acknowledge_anomaly(anomaly_id: uuid.UUID, user: User = Depends(require_knowledge_editor), db: Session = Depends(get_db)):
+    event = db.scalar(select(AnomalyEvent).join(Sensor, AnomalyEvent.sensor_id == Sensor.id).join(Equipment, Sensor.equipment_id == Equipment.id).where(AnomalyEvent.id == anomaly_id, Equipment.factory_id == user.factory_id))
     if event is None:
         raise HTTPException(status_code=404, detail="Anomaly not found.")
     event.status = "acknowledged"
