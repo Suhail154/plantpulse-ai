@@ -1,0 +1,125 @@
+import io
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.database import Base, get_db
+from app.main import app
+
+
+@pytest.fixture()
+def client():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as test_client:
+        yield test_client
+    app.dependency_overrides.clear()
+    Base.metadata.drop_all(bind=engine)
+    engine.dispose()
+
+
+def create_motor_and_sensor(client):
+    equipment_response = client.post(
+        "/api/v1/equipment",
+        json={
+            "equipment_code": "TEST-MTR-01",
+            "name": "Test motor",
+            "equipment_type": "electric_motor",
+        },
+    )
+    assert equipment_response.status_code == 201
+    equipment_id = equipment_response.json()["id"]
+    sensor_response = client.post(
+        f"/api/v1/equipment/{equipment_id}/sensors",
+        json={
+            "sensor_code": "TEST-MTR-TEMP",
+            "measurement_type": "temperature",
+            "unit": "degC",
+        },
+    )
+    assert sensor_response.status_code == 201
+    return equipment_id
+
+
+def test_health_endpoint(client):
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_csv_upload_is_idempotent_and_readings_are_queryable(client):
+    equipment_id = create_motor_and_sensor(client)
+    csv_content = (
+        "event_id,sensor_code,timestamp,value,unit\n"
+        "event-001,TEST-MTR-TEMP,2026-12-04T09:00:00Z,61.5,degC\n"
+        "event-002,TEST-MTR-TEMP,2026-12-04T09:01:00Z,62.0,degC\n"
+        "event-001,TEST-MTR-TEMP,2026-12-04T09:00:00Z,61.5,degC\n"
+    )
+    response = client.post(
+        "/api/v1/telemetry/upload-csv",
+        files={"file": ("readings.csv", io.BytesIO(csv_content.encode()), "text/csv")},
+    )
+    assert response.status_code == 200
+    assert response.json()["accepted"] == 2
+    assert response.json()["duplicates"] == 1
+    assert response.json()["rejected"] == 0
+
+    second_upload = client.post(
+        "/api/v1/telemetry/upload-csv",
+        files={"file": ("readings.csv", io.BytesIO(csv_content.encode()), "text/csv")},
+    )
+    assert second_upload.status_code == 200
+    assert second_upload.json()["accepted"] == 0
+    assert second_upload.json()["duplicates"] == 3
+
+    readings = client.get(f"/api/v1/equipment/{equipment_id}/readings")
+    assert readings.status_code == 200
+    assert len(readings.json()) == 2
+    assert readings.json()[0]["event_id"] == "event-002"
+
+
+def test_csv_rejects_bad_unit_and_timezone(client):
+    create_motor_and_sensor(client)
+    csv_content = (
+        "event_id,sensor_code,timestamp,value,unit\n"
+        "bad-unit,TEST-MTR-TEMP,2026-12-04T09:00:00Z,61.5,F\n"
+        "bad-time,TEST-MTR-TEMP,2026-12-04T09:01:00,62.0,degC\n"
+        "good,TEST-MTR-TEMP,2026-12-04T09:02:00Z,63.0,degC\n"
+    )
+    response = client.post(
+        "/api/v1/telemetry/upload-csv",
+        files={"file": ("readings.csv", io.BytesIO(csv_content.encode()), "text/csv")},
+    )
+    assert response.status_code == 200
+    assert response.json()["accepted"] == 1
+    assert response.json()["rejected"] == 2
+    assert len(response.json()["row_errors"]) == 2
+
+
+def test_readings_endpoint_validates_equipment_and_time_range(client):
+    equipment_id = create_motor_and_sensor(client)
+    missing_id = str(uuid.uuid4())
+    assert client.get(f"/api/v1/equipment/{missing_id}/readings").status_code == 404
+    invalid_range = client.get(
+        f"/api/v1/equipment/{equipment_id}/readings",
+        params={"start": "2026-12-05T00:00:00Z", "end": "2026-12-04T00:00:00Z"},
+    )
+    assert invalid_range.status_code == 400
