@@ -37,3 +37,14 @@ class SensorRead(BaseModel):
     unit: str
     description: str | None
     model_config = ConfigDict(from_attributes=True)
+
+class SensorReadingRead(BaseModel):
+    id: uuid.UUID
+    event_id: str
+    sensor_id: uuid.UUID
+    recorded_at: datetime
+    value: float
+    unit: str
+    source: str
+    ingested_at: datetime
+    model_config = ConfigDict(from_attributes=True)
