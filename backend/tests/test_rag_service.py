@@ -146,3 +146,33 @@ def test_extract_text_skips_ocr_when_disabled(monkeypatch):
 
     extracted = extract_text("scanned-manual.pdf", "application/pdf", pdf_buffer.getvalue())
     assert extracted == []
+
+
+
+def test_local_document_storage_is_atomic_and_factory_scoped(tmp_path, monkeypatch):
+    import uuid
+    from app.config import settings
+    from app.document_storage import delete_document_file, resolve_document_path, store_document
+
+    monkeypatch.setattr(settings, "rag_storage_dir", str(tmp_path))
+    factory_id = uuid.uuid4()
+    raw = b"Local motor maintenance manual"
+    path = store_document(factory_id, content_hash(raw), "motor.pdf", raw)
+    stored = resolve_document_path(path)
+    assert stored.read_bytes() == raw
+    assert stored.parent.name == str(factory_id)
+    assert store_document(factory_id, content_hash(raw), "motor.pdf", raw) == path
+    delete_document_file(path)
+    assert not stored.exists()
+
+
+def test_local_document_storage_rejects_path_outside_root(tmp_path, monkeypatch):
+    import pytest
+    from app.config import settings
+    from app.document_storage import resolve_document_path
+
+    monkeypatch.setattr(settings, "rag_storage_dir", str(tmp_path / "safe"))
+    outside = tmp_path / "outside.txt"
+    outside.write_text("not a PlantPulse document")
+    with pytest.raises(FileNotFoundError):
+        resolve_document_path(str(outside))
