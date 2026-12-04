@@ -3,6 +3,8 @@ import uuid
 from datetime import datetime
 from sqlalchemy import DateTime, Enum, Float, ForeignKey, Index, JSON, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.types import TypeDecorator
+from pgvector.sqlalchemy import Vector
 from app.database import Base
 
 class EquipmentType(str, enum.Enum):
@@ -107,6 +109,22 @@ class KnowledgeDocument(Base):
     )
 
 
+class EmbeddingVector(TypeDecorator):
+    """Use pgvector in PostgreSQL and JSON in SQLite test databases."""
+    impl = JSON
+    cache_ok = True
+    comparator_factory = Vector.comparator_factory
+
+    def __init__(self, dimensions: int = 1536):
+        super().__init__()
+        self.dimensions = dimensions
+
+    def load_dialect_impl(self, dialect):
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(Vector(self.dimensions))
+        return dialect.type_descriptor(JSON())
+
+
 class KnowledgeChunk(Base):
     __tablename__ = "knowledge_chunks"
     __table_args__ = (Index("ix_knowledge_chunks_document_id", "document_id"),)
@@ -117,6 +135,6 @@ class KnowledgeChunk(Base):
     chunk_index: Mapped[int] = mapped_column(nullable=False)
     page_number: Mapped[int | None] = mapped_column(nullable=True)
     content: Mapped[str] = mapped_column(String(6000), nullable=False)
-    embedding: Mapped[list] = mapped_column(JSON, nullable=False)
+    embedding: Mapped[list] = mapped_column(EmbeddingVector(1536), nullable=False)
     document: Mapped[KnowledgeDocument] = relationship(back_populates="chunks")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
