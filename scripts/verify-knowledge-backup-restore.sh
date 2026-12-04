@@ -31,8 +31,8 @@ mkdir -p "$RESTORED"
 tar -xzf "$ARCHIVE" -C "$RESTORED"
 diff -r "$SOURCE" "$RESTORED"
 
-SOURCE_HASH="$(find "$SOURCE" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')"
-RESTORED_HASH="$(find "$RESTORED" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')"
+SOURCE_HASH="$(cd "$SOURCE" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')"
+RESTORED_HASH="$(cd "$RESTORED" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')"
 [[ "$SOURCE_HASH" == "$RESTORED_HASH" ]] || { echo "Restored knowledge-volume content hash differs." >&2; exit 1; }
 
 echo "PASS: synthetic knowledge-volume archive checksum and restored file contents verified."
