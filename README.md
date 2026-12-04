@@ -1169,6 +1169,10 @@ The equipment detail context panel now shows anomaly triage status and any recor
 
 The maintenance context response retains every registered sensor even when no telemetry has been recorded for it. In that case, value, timestamp, and source are returned as null rather than omitting the sensor or inventing a reading. A backend regression now checks both a populated temperature sensor and a registered vibration sensor with no readings.
 
+### Reviewed anomaly visibility in equipment context (M8.6)
+
+The equipment-context integration regression now seeds a factory-scoped sensor reading and a reviewed anomaly event, then verifies the combined response returns the sensor, severity, alert status, triage state, and human review note. This confirms the context panel can surface the operational alert and its review context. An anomaly remains a statistical signal, not proof of equipment failure; the recommendation remains a note for a qualified person to evaluate.
+
 ### Local document storage security regression checks (M7.29)
 
 The backend test suite now checks that stored filenames are replaced with content-hash filenames under a factory-specific directory, and that path resolution rejects files outside the configured knowledge root and symlinks that escape that root. A deletion regression confirms an outside file is not removed when an invalid storage path is supplied. These tests cover path-containment behavior in the local storage helper; they are not a full production security audit. Real deployments still require least-privilege filesystem permissions, encrypted and off-host backups, host hardening, secret management, rate limiting, and operational monitoring.
