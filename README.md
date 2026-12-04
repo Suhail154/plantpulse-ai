@@ -602,7 +602,8 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M5.2 — explicit factory-scoped downtime events, MTTR/limited MTBF analytics, equipment summaries, and anomaly-pattern APIs
 - [x] M5.3.1 — recipient-private in-app notifications for work-order assignment and status changes
 - [x] M5.3.2 — scheduled overdue-work-order notifications with database-enforced idempotency
-- [ ] M5.4 — parts/labor capture, SLA tiers, external delivery, and cloud + factory deployment
+- [x] M5.4.1 — factory-scoped spare-parts inventory, stock adjustments, work-order parts consumption, labor entries, and cost summaries
+- [ ] M5.4.2 — purchase orders, suppliers, stock reservations/replenishment, cost currency settings, SLA tiers, and external delivery
 
 ## Safety
 
@@ -623,3 +624,23 @@ Notifications are persisted in PostgreSQL and committed in the same transaction 
 ### Overdue notification worker
 
 Start it with the normal Compose stack: `docker compose up -d --build`. It shares the API database and starts after the database and API health checks. To change its poll interval, set `OVERDUE_WORKER_POLL_SECONDS` in `.env` (minimum effective interval: 5 seconds). Notifications are informational and do not change work-order status or machine operation.
+
+
+## M5.4.1 — Parts, labor, and work-order costs
+
+The first maintenance-cost increment adds a simple factory-scoped parts catalog and labor capture.
+
+- `POST /api/v1/parts` — create a part with part number, unit, opening stock, and unit cost (factory admin or maintenance engineer).
+- `GET /api/v1/parts` — list/search the caller's factory inventory.
+- `POST /api/v1/parts/{part_id}/adjustments` — record a positive or negative stock correction with a reason; stock cannot become negative.
+- `POST /api/v1/work-orders/{work_order_id}/parts` — record parts consumed by a work order and deduct stock in the same database transaction. Unit cost is snapshotted at issue time.
+- `GET /api/v1/work-orders/{work_order_id}/parts` — list parts consumed.
+- `POST /api/v1/work-orders/{work_order_id}/labor` — record technician hours, hourly rate, performed time, and notes.
+- `GET /api/v1/work-orders/{work_order_id}/labor` — list labor entries.
+- `GET /api/v1/work-orders/{work_order_id}/costs` — summarize parts cost, labor cost, and total recorded cost.
+
+All records are factory-scoped and audited. Technicians can record parts/labor only against work orders assigned to them; labor can only be attributed to an active technician in the same factory. Cost entries cannot be added after a work order is completed or cancelled. Stock deduction uses a row lock on PostgreSQL and is committed atomically with the usage record. SQLite is used for automated tests, not as a production concurrency guarantee.
+
+The cost endpoint returns no currency code because factory currency configuration is not yet implemented. Use a consistent configured currency for all entered rates and part costs; the application does not perform currency conversion. Part unit costs and labor rates are historical snapshots, so later catalog/rate changes do not rewrite completed cost records.
+
+This increment is not a full inventory system: supplier/purchase-order management, stock reservations, reorder thresholds, multi-location bins, returns/part-usage reversals, and approval workflows remain future work.
