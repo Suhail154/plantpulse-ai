@@ -38,6 +38,7 @@ def test_sla_breaches_create_notifications_once_for_creator_and_assignee(monkeyp
             title="Urgent bearing inspection", priority="critical", status="assigned",
             sla_response_due_at=now - timedelta(minutes=10),
             sla_resolution_due_at=now - timedelta(minutes=5),
+            sla_escalation_at=now - timedelta(minutes=2),
         )
         db.add(order)
         db.commit()
@@ -46,11 +47,12 @@ def test_sla_breaches_create_notifications_once_for_creator_and_assignee(monkeyp
         second = process_sla_breaches(db)
         count = db.scalar(select(func.count()).select_from(Notification))
         events = db.scalars(select(Notification.event_type)).all()
-        assert first == 4
+        assert first == 5
         assert second == 0
-        assert count == 4
+        assert count == 5
         assert events.count("work_order.sla_response_breached") == 2
         assert events.count("work_order.sla_resolution_breached") == 2
+        assert events.count("work_order.sla_escalated") == 1
 
     Base.metadata.drop_all(bind=engine)
     engine.dispose()
