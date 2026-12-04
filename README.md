@@ -1089,3 +1089,8 @@ This is a review warning, **not a validated contradiction detector**: different 
 ### In-app offline RAG evaluation dashboard (M7.14)
 
 Factory users can open **Knowledge base → Offline RAG quality check → Run evaluation** to execute the checked-in synthetic benchmark and view precision@k, recall@k, mean reciprocal rank, false-positive rate on unanswerable questions, and correct-abstention rate. The authenticated `GET /api/v1/knowledge/evaluation/local` endpoint computes these metrics locally from `backend/evaluation/rag_benchmark.json`; it does not inspect or transmit uploaded factory documents. The dashboard labels the results as synthetic fixture checks. They are useful for regression testing retrieval changes, not proof of real-world maintenance accuracy or a substitute for evaluation against approved, representative OEM and site documents.
+
+
+### PDF extraction and OCR fallback improvements (M7.15)
+
+PDF ingestion preserves original page numbers and now also attempts OCR on pages whose selectable text is shorter than the configurable `RAG_OCR_MIN_TEXT_CHARS` threshold (default 40 characters), not only completely blank pages. This helps with mixed PDFs where a scanned page contains only a selectable header or footer. OCR text replaces sparse selectable text only when it is longer; otherwise the original extraction is retained. OCR remains limited by `RAG_OCR_MAX_PAGES` and the configured Tesseract language. A PDF with no extractable text now fails with a clear ingestion error rather than silently creating an empty document. This does not guarantee accurate extraction of tables, diagrams, handwriting, or low-quality scans; users must compare extracted content with the original manual.
