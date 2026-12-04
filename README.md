@@ -787,3 +787,15 @@ The React workspace now also includes:
 - All displayed telemetry and anomaly records are fetched from the factory-scoped API. Empty states explicitly prompt the user to connect a gateway or upload data.
 
 The equipment telemetry chart currently plots the returned readings together as a simple value trend. For equipment with multiple sensors or different units, use sensor-specific chart selection before comparing values; do not interpret mixed units on one scale. The anomaly UI is a review surface only and does not diagnose failures or control machinery.
+
+
+### M6.2 — Work order execution and downtime UI
+
+The frontend now includes:
+- Work-order detail views with role-enforced status transitions, assignment by same-factory user UUID, priority and due-date updates.
+- Response and resolution SLA status/deadline display from the backend.
+- Maintenance checklist completion and technician notes using the existing checklist API.
+- Equipment downtime event history, start-now logging, and restore actions.
+- Terminal work orders are presented as closed; the backend remains the authority for permissions and valid state transitions.
+
+Assignment currently accepts a same-factory active user's UUID because the backend does not yet expose a factory team directory endpoint. A searchable team picker is a follow-on improvement. Downtime start/restore buttons record the current browser time; historical downtime correction is not supported by this UI.
