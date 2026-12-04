@@ -158,6 +158,8 @@ def list_knowledge_documents(user: User = Depends(get_current_user), db: Session
             "lifecycle_status": item.lifecycle_status,
             "reviewed_at": item.reviewed_at,
             "review_note": item.review_note,
+            "source_authority": item.source_authority,
+            "authority_note": item.authority_note,
             "extraction_diagnostics": item.extraction_diagnostics,
             "chunks_created": db.scalar(
                 select(func.count(KnowledgeChunk.id)).where(KnowledgeChunk.document_id == item.id)
@@ -217,6 +219,8 @@ def list_document_versions(document_id: uuid.UUID, user: User = Depends(get_curr
             "lifecycle_status": item.lifecycle_status,
             "reviewed_at": item.reviewed_at,
             "review_note": item.review_note,
+            "source_authority": item.source_authority,
+            "authority_note": item.authority_note,
             "reviewed_by_name": reviewer_name,
             "reviewed_by_email": reviewer_email,
             "content_sha256": item.content_sha256,
@@ -246,6 +250,62 @@ def review_knowledge_document(document_id: uuid.UUID, status: str = Form(...), n
     record_audit(db, factory_id=admin.factory_id, actor_user_id=admin.id, action="knowledge_document." + status, resource_type="knowledge_document", resource_id=str(document.id), details={"version": document.version_number, "note": document.review_note})
     db.commit()
     return {"document_id": str(document.id), "lifecycle_status": document.lifecycle_status, "reviewed_at": document.reviewed_at, "review_note": document.review_note}
+
+
+@router.post("/documents/{document_id}/authority")
+def set_document_source_authority(
+    document_id: uuid.UUID,
+    source_authority: str = Form(...),
+    note: str | None = Form(default=None, max_length=1000),
+    admin: User = Depends(require_factory_admin),
+    db: Session = Depends(get_db),
+):
+    """Record a human-assigned source classification; never infer authority automatically."""
+    allowed = {"manufacturer", "site_approved", "internal_reference", "unknown"}
+    if source_authority not in allowed:
+        raise HTTPException(
+            status_code=422,
+            detail="Source authority must be manufacturer, site_approved, internal_reference, or unknown.",
+        )
+    document = db.scalar(
+        select(KnowledgeDocument)
+        .where(
+            KnowledgeDocument.id == document_id,
+            KnowledgeDocument.factory_id == admin.factory_id,
+        )
+        .with_for_update()
+    )
+    if document is None:
+        raise HTTPException(status_code=404, detail="Knowledge document not found.")
+    if document.lifecycle_status in {"archived", "superseded"} or not document.is_current:
+        raise HTTPException(status_code=409, detail="Only a current, non-archived manual can be classified.")
+    cleaned_note = note.strip() if note and note.strip() else None
+    if source_authority != "unknown" and not cleaned_note:
+        raise HTTPException(status_code=422, detail="A note is required when assigning a source authority.")
+    previous_authority = document.source_authority
+    document.source_authority = source_authority
+    document.authority_note = cleaned_note
+    record_audit(
+        db,
+        factory_id=admin.factory_id,
+        actor_user_id=admin.id,
+        action="knowledge_document.source_authority_updated",
+        resource_type="knowledge_document",
+        resource_id=str(document.id),
+        details={
+            "version": document.version_number,
+            "previous_authority": previous_authority,
+            "source_authority": source_authority,
+            "note": cleaned_note,
+        },
+    )
+    db.commit()
+    return {
+        "document_id": str(document.id),
+        "source_authority": document.source_authority,
+        "authority_note": document.authority_note,
+    }
+
 
 @router.post("/documents/{document_id}/versions", status_code=202)
 async def upload_document_version(
@@ -503,6 +563,7 @@ def ask_maintenance_question(
             "content": chunk.content,
             "document_id": str(document.id),
             "document_title": document.title,
+            "source_authority": document.source_authority,
             "page_number": chunk.page_number,
         })
         citations.append({
@@ -514,6 +575,8 @@ def ask_maintenance_question(
             "equipment_code": document.equipment_code,
             "document_version": document.version_number,
             "document_status": document.lifecycle_status,
+            "source_authority": document.source_authority,
+            "authority_note": document.authority_note,
             "reviewed_at": document.reviewed_at,
             "page_number": chunk.page_number,
             "chunk_index": chunk.chunk_index,
