@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.audit import record_audit
 from app.database import get_db
-from app.models import Equipment, User, WorkOrder
+from app.models import Equipment, User, WorkOrder, WorkOrderPartReservation
 from app.routers.auth import get_current_user, require_knowledge_editor
 from app.routers.notifications import create_notification
 
@@ -228,6 +228,20 @@ def update_work_order(
             setattr(order, field, value)
     if "assigned_to_user_id" in changes and changes["assigned_to_user_id"] is None and order.status == "assigned":
         order.status = "open"
+
+    if order.status in {"completed", "cancelled"} and order.status != previous_status:
+        active_reservations = db.scalars(select(WorkOrderPartReservation).where(
+            WorkOrderPartReservation.factory_id == user.factory_id,
+            WorkOrderPartReservation.work_order_id == order.id,
+            WorkOrderPartReservation.status == "active",
+        ).with_for_update()).all()
+        for reservation in active_reservations:
+            reservation.status = "released"
+        if active_reservations:
+            record_audit(db, factory_id=user.factory_id, actor_user_id=user.id,
+                action="work_order.part_reservations_auto_released",
+                resource_type="work_order", resource_id=str(order.id),
+                details={"reservation_count": len(active_reservations), "terminal_status": order.status})
 
     if order.assigned_to_user_id and order.assigned_to_user_id != previous_assignee:
         create_notification(
