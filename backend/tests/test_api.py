@@ -239,7 +239,12 @@ def test_device_provisioning_rotation_revocation_and_factory_scope(client):
     first = provisioned.json()
     assert first["broker_username"] == "TEST-MTR-TEMP"
     assert len(first["one_time_password"]) >= 40
-    assert "one_time_password" not in client.get("/api/v1/devices").json()[0]
+    assert first["signature_algorithm"] == "Ed25519"
+    assert "BEGIN PRIVATE KEY" in first["device_private_key_pem"]
+    listed_device = client.get("/api/v1/devices").json()[0]
+    assert listed_device["has_signing_key"] is True
+    assert "device_private_key_pem" not in listed_device
+    assert "one_time_password" not in listed_device
 
     duplicate = client.post("/api/v1/devices", json={"sensor_id": sensor_id})
     assert duplicate.status_code == 409
@@ -247,6 +252,7 @@ def test_device_provisioning_rotation_revocation_and_factory_scope(client):
     rotated = client.post(f"/api/v1/devices/{first['device_id']}/rotate")
     assert rotated.status_code == 200
     assert rotated.json()["one_time_password"] != first["one_time_password"]
+    assert rotated.json()["device_private_key_pem"] != first["device_private_key_pem"]
 
     other = TestClient(app)
     registered = other.post("/api/v1/auth/register", json={
