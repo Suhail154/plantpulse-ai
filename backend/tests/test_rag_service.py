@@ -54,3 +54,13 @@ def test_embedding_requests_are_batched_and_ordered(monkeypatch):
     assert calls == [64, 64, 2]
     assert vectors[0] == [0.0]
     assert vectors[-1] == [1.0]
+
+
+def test_answer_citation_validation_requires_only_retrieved_sources():
+    from app.rag_service import validate_answer_citations
+
+    assert validate_answer_citations("Check the bearing [S1].", {"S1", "S2"})
+    assert validate_answer_citations("Compare both readings [S1] and [S2].", {"S1", "S2"})
+    assert not validate_answer_citations("Check the bearing [S3].", {"S1", "S2"})
+    assert not validate_answer_citations("Check the bearing carefully.", {"S1", "S2"})
+    assert not validate_answer_citations("No sources [S1] [S9].", {"S1", "S2"})
