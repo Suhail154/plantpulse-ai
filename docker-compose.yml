@@ -74,6 +74,19 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  preventive-maintenance-worker:
+    build: ./backend
+    command: ["python", "-m", "app.preventive_worker"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://plantpulse:plantpulse_dev_password@db:5432/plantpulse
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
   overdue-work-order-worker:
     build: ./backend
     command: ["python", "-m", "app.overdue_worker"]
