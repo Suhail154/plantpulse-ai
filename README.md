@@ -883,3 +883,18 @@ The Anomaly alerts screen now supports the M5.6 human-review workflow:
 - Triage controls are shown to factory admins and maintenance engineers; the backend independently enforces role and factory permissions.
 
 No work order is created merely by detecting an anomaly or drafting a recommendation. Approval is a separate user action.
+
+
+### M6.8 — Factory equipment health overview
+
+A new **Equipment health** workspace combines current factory-scoped operational signals per motor and pump:
+- Latest stored reading for each sensor, including unit, source and timestamp.
+- Open anomaly counts split by severity.
+- Open downtime events, active work orders and overdue work orders.
+- Active preventive-maintenance plans and the next calendar due date.
+- Transparent condition labels: attention, monitoring, no telemetry or normal.
+- Drill-through from an asset card to its equipment detail page.
+
+The new `GET /api/v1/analytics/equipment-health` endpoint returns a factory-scoped summary and one item per registered asset. Latest readings are selected with a database window query rather than loading full telemetry history. The dashboard does not invent thresholds or a numeric health score.
+
+Interpretation limits: **attention** is triggered by open downtime, critical/high anomaly detections, overdue work orders or calendar PM due dates. **Monitoring** means there are open anomalies or work orders without an attention trigger. **Normal** means no such recorded triggers are present; it does not certify safe operation. **No telemetry** means the asset has no stored sensor readings. Runtime-hour PM due status is not included in this overview. The view is operational triage, not a validated ML health score, failure probability or remaining-useful-life estimate.
