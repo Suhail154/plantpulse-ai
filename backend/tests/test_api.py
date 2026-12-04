@@ -744,3 +744,91 @@ def test_purchase_orders_are_factory_scoped_and_validate_lines(client):
     assert other.get("/api/v1/purchase-orders").json() == []
     assert other.get(f"/api/v1/purchase-orders/{created.json()['id']}").status_code == 404
     other.close()
+
+
+def test_part_reservations_prevent_double_allocation_and_auto_release_on_close(client):
+    equipment_id = create_motor_and_sensor(client)
+    order = client.post("/api/v1/work-orders", json={
+        "equipment_id": equipment_id, "title": "Replace pump coupling", "priority": "high"
+    })
+    assert order.status_code == 201, order.text
+    work_order_id = order.json()["id"]
+
+    part = client.post("/api/v1/parts", json={
+        "part_number": "COUPLING-01", "name": "Pump Coupling",
+        "quantity_on_hand": "8", "unit_cost": "20", "reorder_level": "5",
+    })
+    assert part.status_code == 201, part.text
+    part_id = part.json()["id"]
+
+    reservation = client.post(f"/api/v1/work-orders/{work_order_id}/reservations", json={
+        "part_id": part_id, "quantity": "4.000"
+    })
+    assert reservation.status_code == 201, reservation.text
+    reservation_id = reservation.json()["id"]
+
+    inventory = client.get("/api/v1/parts").json()[0]
+    assert inventory["quantity_on_hand"] == 8.0
+    assert inventory["reserved_quantity"] == 4.0
+    assert inventory["available_quantity"] == 4.0
+    assert inventory["below_reorder_point"] is True
+    alerts = client.get("/api/v1/parts/reorder-alerts").json()
+    assert alerts["count"] == 1
+    assert alerts["items"][0]["shortfall"] == 1.0
+
+    inbox = client.get("/api/v1/notifications").json()
+    assert any(item["event_type"] == "inventory.reorder_required" for item in inbox["items"])
+
+    unreserved_use = client.post(f"/api/v1/work-orders/{work_order_id}/parts", json={
+        "part_id": part_id, "quantity": "5"
+    })
+    assert unreserved_use.status_code == 409
+
+    reserved_use = client.post(f"/api/v1/work-orders/{work_order_id}/parts", json={
+        "part_id": part_id, "quantity": "2.500", "reservation_id": reservation_id
+    })
+    assert reserved_use.status_code == 201, reserved_use.text
+    assert reserved_use.json()["line_cost"] == 50.0
+    reservation_list = client.get(f"/api/v1/work-orders/{work_order_id}/reservations").json()
+    assert reservation_list[0]["quantity_remaining"] == 1.5
+
+    released_order = client.patch(f"/api/v1/work-orders/{work_order_id}", json={"status": "cancelled"})
+    assert released_order.status_code == 200, released_order.text
+    reservation_list = client.get(f"/api/v1/work-orders/{work_order_id}/reservations").json()
+    assert reservation_list[0]["status"] == "released"
+    inventory = client.get("/api/v1/parts").json()[0]
+    assert inventory["available_quantity"] == inventory["quantity_on_hand"]
+
+
+def test_factory_currency_setting_is_admin_only_and_costs_report_currency(client):
+    initial = client.get("/api/v1/factory/settings/currency")
+    assert initial.status_code == 200
+    assert initial.json()["currency_code"] == "INR"
+
+    changed = client.put("/api/v1/factory/settings/currency", json={"currency_code": "usd"})
+    assert changed.status_code == 200
+    assert changed.json()["currency_code"] == "USD"
+
+    invalid = client.put("/api/v1/factory/settings/currency", json={"currency_code": "US"})
+    assert invalid.status_code == 422
+
+    equipment_id = create_motor_and_sensor(client)
+    order = client.post("/api/v1/work-orders", json={
+        "equipment_id": equipment_id, "title": "Check gearbox vibration"
+    }).json()
+    costs = client.get(f"/api/v1/work-orders/{order['id']}/costs")
+    assert costs.status_code == 200
+    assert costs.json()["currency"] == "USD"
+
+    other = TestClient(app)
+    registered = other.post("/api/v1/auth/register", json={
+        "factory_name": "Currency Isolation Factory",
+        "full_name": "Currency Other Admin",
+        "email": "currency-other@test.example",
+        "password": "Strong-Currency-Other-Password-123!",
+    })
+    other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
+    assert other.get("/api/v1/factory/settings/currency").json()["currency_code"] == "INR"
+    assert other.put("/api/v1/factory/settings/currency", json={"currency_code": "EUR"}).status_code == 200
+    assert client.get("/api/v1/factory/settings/currency").json()["currency_code"] == "USD"
+    other.close()
