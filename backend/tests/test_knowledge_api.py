@@ -417,3 +417,39 @@ def test_original_document_download_is_factory_scoped(client, monkeypatch, tmp_p
     other.headers["Authorization"] = "Bearer " + registration.json()["access_token"]
     assert other.get(f"/api/v1/knowledge/documents/{document_id}/download").status_code == 404
     other.close()
+
+
+def test_ask_scopes_results_to_selected_equipment_and_returns_revision_metadata(client, monkeypatch):
+    motor_content = b"Inspect motor bearing vibration and temperature using approved procedure."
+    pump_content = b"Inspect pump bearing vibration and temperature using approved procedure."
+    motor = client.post(
+        "/api/v1/knowledge/documents",
+        data={"title": "Motor MTR-101 manual", "equipment_type": "electric_motor", "equipment_code": "MTR-101"},
+        files={"file": ("motor.txt", io.BytesIO(motor_content), "text/plain")},
+    )
+    pump = client.post(
+        "/api/v1/knowledge/documents",
+        data={"title": "Pump PMP-201 manual", "equipment_type": "pump", "equipment_code": "PMP-201"},
+        files={"file": ("pump.txt", io.BytesIO(pump_content), "text/plain")},
+    )
+    assert motor.status_code == 202
+    assert pump.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+    assert run_one_ingestion_job(monkeypatch) is True
+
+    response = client.post(
+        "/api/v1/knowledge/ask",
+        data={
+            "question": "Inspect bearing vibration and temperature",
+            "equipment_type": "electric_motor",
+            "equipment_code": "MTR-101",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["grounded"] is True
+    assert body["citations"]
+    assert all(item["equipment_code"] in {"MTR-101", None} for item in body["citations"])
+    assert all(item["equipment_type"] in {"electric_motor", None} for item in body["citations"])
+    motor_citation = next(item for item in body["citations"] if item["equipment_code"] == "MTR-101")
+    assert motor_citation["document_version"] == 1
