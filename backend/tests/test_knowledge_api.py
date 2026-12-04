@@ -1048,6 +1048,39 @@ def test_end_to_end_manual_revision_approval_and_equipment_scoped_rag(client, mo
     assert [item["version_number"] for item in versions.json()] == [2, 1]
     assert versions.json()[0]["review_note"] == "Revision two reviewed."
 
+
+def test_equipment_maintenance_context_is_factory_scoped_and_read_only(client):
+    asset = client.post("/api/v1/equipment", json={
+        "equipment_code": "CTX-MTR-01",
+        "name": "Context integration motor",
+        "equipment_type": "electric_motor",
+    })
+    assert asset.status_code == 201
+    equipment_id = asset.json()["id"]
+
+    response = client.get(f"/api/v1/knowledge/equipment/{equipment_id}/context")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["equipment"]["equipment_code"] == "CTX-MTR-01"
+    assert body["latest_readings"] == []
+    assert body["open_anomalies"] == []
+    assert body["recent_work_orders"] == []
+    assert body["approved_manuals"] == []
+    assert "read-only" in body["note"].lower()
+
+    other = TestClient(app)
+    second_factory = other.post("/api/v1/auth/register", json={
+        "factory_name": "Context Other Factory",
+        "full_name": "Context Other Admin",
+        "email": "context-admin@otherfactory.example",
+        "password": "Context-Other-Strong-Password-123!",
+    })
+    assert second_factory.status_code == 201
+    other.headers["Authorization"] = "Bearer " + second_factory.json()["access_token"]
+    hidden = other.get(f"/api/v1/knowledge/equipment/{equipment_id}/context")
+    assert hidden.status_code == 404
+    other.close()
+
 def test_knowledge_governance_summary_reports_factory_document_lifecycle(client, monkeypatch):
     from app import knowledge_ingestion
     monkeypatch.setattr(knowledge_ingestion, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
