@@ -1161,6 +1161,10 @@ The equipment context endpoint includes only current manuals whose lifecycle sta
 
 The equipment context endpoint retrieves the latest reading for all sensors with a grouped timestamp query rather than issuing one database query per sensor. The result is then matched back to the asset's registered sensors, preserving an explicit empty value when a sensor has no readings. This reduces query growth as a motor or pump gains additional sensors. It does not calculate a health score or infer failure from a single reading.
 
+### Human triage context visibility (M8.4)
+
+The equipment detail context panel now shows anomaly triage status and any recorded review recommendation alongside the observed sensor value and detection timestamp. Recommendations are displayed as human-review notes, not automatic instructions. The panel does not create work orders, close alerts, or change equipment state.
+
 ### Local document storage security regression checks (M7.29)
 
 The backend test suite now checks that stored filenames are replaced with content-hash filenames under a factory-specific directory, and that path resolution rejects files outside the configured knowledge root and symlinks that escape that root. A deletion regression confirms an outside file is not removed when an invalid storage path is supplied. These tests cover path-containment behavior in the local storage helper; they are not a full production security audit. Real deployments still require least-privilege filesystem permissions, encrypted and off-host backups, host hardening, secret management, rate limiting, and operational monitoring.
