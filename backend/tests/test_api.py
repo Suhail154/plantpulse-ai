@@ -640,3 +640,107 @@ def test_parts_and_labor_reject_invalid_values(client):
         "hours": "0", "hourly_rate": "10"
     })
     assert invalid_labor.status_code == 422
+
+
+def test_supplier_purchase_order_partial_receipt_and_weighted_inventory_cost(client):
+    part = client.post("/api/v1/parts", json={
+        "part_number": "PUMP-SEAL-01", "name": "Pump Mechanical Seal",
+        "quantity_on_hand": "10", "unit_cost": "10.00",
+    })
+    assert part.status_code == 201, part.text
+    supplier = client.post("/api/v1/suppliers", json={
+        "name": "Acme Industrial Supply",
+        "contact_name": "Stores Desk",
+        "email": "orders@acme.example",
+        "phone": "+91-0000000000",
+    })
+    assert supplier.status_code == 201, supplier.text
+    duplicate_supplier = client.post("/api/v1/suppliers", json={"name": "Acme Industrial Supply"})
+    assert duplicate_supplier.status_code == 409
+
+    created = client.post("/api/v1/purchase-orders", json={
+        "supplier_id": supplier.json()["id"],
+        "expected_at": "2026-12-15T10:00:00Z",
+        "notes": "Restock pump seals",
+        "lines": [{
+            "part_id": part.json()["id"],
+            "quantity_ordered": "5.000",
+            "unit_cost": "12.00",
+        }],
+    })
+    assert created.status_code == 201, created.text
+    order = created.json()
+    line_id = order["lines"][0]["id"]
+    assert order["status"] == "draft"
+    assert order["lines"][0]["line_total"] == 60.0
+
+    before_place = client.post(f"/api/v1/purchase-orders/{order['id']}/receive", json={
+        "lines": [{"line_id": line_id, "quantity_received": "1"}]
+    })
+    assert before_place.status_code == 409
+
+    placed = client.post(f"/api/v1/purchase-orders/{order['id']}/place")
+    assert placed.status_code == 200
+    assert placed.json()["status"] == "ordered"
+
+    first_receipt = client.post(f"/api/v1/purchase-orders/{order['id']}/receive", json={
+        "lines": [{"line_id": line_id, "quantity_received": "2.500"}]
+    })
+    assert first_receipt.status_code == 200, first_receipt.text
+    assert first_receipt.json()["status"] == "partially_received"
+    assert first_receipt.json()["lines"][0]["quantity_remaining"] == 2.5
+    inventory = client.get("/api/v1/parts").json()[0]
+    assert inventory["quantity_on_hand"] == 12.5
+    assert inventory["unit_cost"] == 10.4
+
+    second_receipt = client.post(f"/api/v1/purchase-orders/{order['id']}/receive", json={
+        "lines": [{"line_id": line_id, "quantity_received": "2.500"}]
+    })
+    assert second_receipt.status_code == 200
+    assert second_receipt.json()["status"] == "received"
+    inventory = client.get("/api/v1/parts").json()[0]
+    assert inventory["quantity_on_hand"] == 15.0
+    assert inventory["unit_cost"] == 10.67
+
+    over_receipt = client.post(f"/api/v1/purchase-orders/{order['id']}/receive", json={
+        "lines": [{"line_id": line_id, "quantity_received": "0.001"}]
+    })
+    assert over_receipt.status_code == 409
+    assert client.get(f"/api/v1/purchase-orders/{order['id']}").status_code == 200
+    actions = {row["action"] for row in client.get("/api/v1/audit-logs").json()}
+    assert {"supplier.created", "purchase_order.created", "purchase_order.placed", "purchase_order.received"} <= actions
+
+
+def test_purchase_orders_are_factory_scoped_and_validate_lines(client):
+    part = client.post("/api/v1/parts", json={
+        "part_number": "FILTER-A", "name": "Air Filter",
+        "quantity_on_hand": "1", "unit_cost": "5",
+    }).json()
+    supplier = client.post("/api/v1/suppliers", json={"name": "Factory A Supplier"}).json()
+    invalid = client.post("/api/v1/purchase-orders", json={
+        "supplier_id": supplier["id"],
+        "lines": [
+            {"part_id": part["id"], "quantity_ordered": "1", "unit_cost": "5"},
+            {"part_id": part["id"], "quantity_ordered": "2", "unit_cost": "5"},
+        ],
+    })
+    assert invalid.status_code == 422
+
+    created = client.post("/api/v1/purchase-orders", json={
+        "supplier_id": supplier["id"],
+        "lines": [{"part_id": part["id"], "quantity_ordered": "2", "unit_cost": "5"}],
+    })
+    assert created.status_code == 201, created.text
+
+    other = TestClient(app)
+    registered = other.post("/api/v1/auth/register", json={
+        "factory_name": "Purchasing Isolation Factory",
+        "full_name": "Other Admin",
+        "email": "purchasing-isolation@test.example",
+        "password": "Strong-Purchasing-Isolation-Password-123!",
+    })
+    other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
+    assert other.get("/api/v1/suppliers").json() == []
+    assert other.get("/api/v1/purchase-orders").json() == []
+    assert other.get(f"/api/v1/purchase-orders/{created.json()['id']}").status_code == 404
+    other.close()
