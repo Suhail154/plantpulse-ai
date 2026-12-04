@@ -11,7 +11,7 @@ from app.database import Base, get_db
 from app.main import app
 from app.routers import knowledge
 from app import knowledge_ingestion
-from app.models import AuditLog, KnowledgeIngestionJob
+from app.models import AnomalyEvent, AuditLog, KnowledgeIngestionJob, Sensor, SensorReading
 
 
 @pytest.fixture()
@@ -1121,6 +1121,31 @@ def test_equipment_maintenance_context_combines_live_factory_records(client, mon
     })
     assert work_order.status_code == 201
 
+    # Seed a statistical alert against the ingested reading to verify the
+    # context endpoint surfaces it without treating it as a confirmed failure.
+    db_generator = app.dependency_overrides[get_db]()
+    db = next(db_generator)
+    try:
+        sensor_row = db.scalar(select(Sensor).where(Sensor.sensor_code == "CTX-LIVE-TEMP"))
+        reading_row = db.scalar(select(SensorReading).where(SensorReading.event_id == "ctx-live-event-1"))
+        assert sensor_row is not None and reading_row is not None
+        db.add(AnomalyEvent(
+            reading_id=reading_row.id,
+            sensor_id=sensor_row.id,
+            observed_value=68.5,
+            baseline_median=45.0,
+            baseline_scale=2.0,
+            robust_z_score=11.75,
+            threshold=3.5,
+            severity="high",
+            status="open",
+            triage_status="reviewed",
+            triage_recommendation="Inspect the temperature trend and verify sensor condition.",
+        ))
+        db.commit()
+    finally:
+        db.close()
+
     from app import knowledge_ingestion
     monkeypatch.setattr(
         knowledge_ingestion,
@@ -1156,7 +1181,12 @@ def test_equipment_maintenance_context_combines_live_factory_records(client, mon
     assert readings_by_sensor["CTX-LIVE-VIB"]["recorded_at"] is None
     assert body["recent_work_orders"][0]["title"] == "Review motor temperature trend"
     assert body["recent_work_orders"][0]["priority"] == "high"
-    assert body["open_anomalies"] == []
+    assert len(body["open_anomalies"]) == 1
+    alert = body["open_anomalies"][0]
+    assert alert["sensor_code"] == "CTX-LIVE-TEMP"
+    assert alert["severity"] == "high"
+    assert alert["triage_status"] == "reviewed"
+    assert "Inspect the temperature trend" in alert["triage_recommendation"]
     assert len(body["approved_manuals"]) == 1
     assert body["approved_manuals"][0]["document_id"] == document_id
     assert body["approved_manuals"][0]["source_authority"] == "unknown"
