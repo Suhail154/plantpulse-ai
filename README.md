@@ -366,7 +366,7 @@ Delete a document and its chunks:
 DELETE /api/v1/knowledge/documents/{document_id}
 ```
 
-The same file content is deduplicated by SHA-256. PDF extraction depends on selectable text; scanned/image-only PDFs need OCR, which is not included yet.
+Uploads are stored as durable database-backed jobs and return HTTP `202` with a `job_id`. A separate worker extracts text, chunks it, creates embeddings, and stores the document. Poll `GET /api/v1/knowledge/ingestion-jobs/{job_id}` until the status is `succeeded` or `failed`. The worker retries processing failures up to three attempts and re-queues jobs left in `processing` for more than 15 minutes after a worker crash. The raw upload payload is cleared after successful ingestion. Duplicate content is deduplicated by SHA-256. PDF extraction currently depends on selectable text; scanned/image-only PDFs still need OCR.
 
 ### Ask a maintenance question
 
@@ -425,7 +425,7 @@ Answer + source citations
 ```
 
 - PostgreSQL stores embeddings as `vector(1536)` and retrieves the nearest chunks with pgvector cosine distance using an HNSW index. SQLite remains supported for isolated unit tests and uses JSON plus an in-process cosine fallback. Embeddings are requested in batches of 64. The configured default model `text-embedding-3-small` produces 1,536-dimensional vectors; changing to a model with a different dimension requires a planned schema migration.
-- Scanned PDF OCR, document versioning, background ingestion, access control, tenant isolation, and audit logs are not implemented yet.
+- Background ingestion uses a durable PostgreSQL job queue and a separate Compose worker. Uploaded bytes are stored in the job row until successful ingestion, then cleared. Scanned PDF OCR, document versioning, access control, tenant isolation, and audit logs are not implemented yet.
 - Uploaded documents must be reviewed for accuracy and approved for use. Do not upload confidential plant data to an external AI provider unless the organization has approved that data-processing arrangement.
 - RAG citations show which excerpts were retrieved; they do not prove that a maintenance recommendation is correct or safe. Follow manufacturer procedures and plant safety rules, and require qualified human review.
 - If the API key is missing, ingestion and question answering return a configuration error; the rest of PlantPulse continues to work.
@@ -481,7 +481,7 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [ ] M3.2 — Scheduled/streaming scoring, sensor-specific operating thresholds, and alert notifications
 - [x] M4.1 — PDF/TXT/Markdown knowledge ingestion, embedding storage, similarity retrieval, cited RAG answer API (small-corpus prototype)
 - [x] M4.2 — validate generated citation labels against retrieved sources; cascade document deletion; move PostgreSQL embeddings to pgvector with HNSW cosine search; retain SQLite test fallback; add PostgreSQL migration/search CI
-- [ ] M4.3 — OCR, background ingestion, document versioning, access control, and RAG evaluation
+- [ ] M4.3 — durable background ingestion worker and job-status API (first slice); remaining: OCR, document versioning, access control, tenant isolation, and RAG evaluation
 - [ ] M5 — Work orders, analytics, and cloud + factory deployment
 
 ## Safety
