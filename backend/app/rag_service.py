@@ -382,8 +382,8 @@ def answer_with_sources(question: str, context_blocks: list[dict]) -> str:
             return "I could not find supporting maintenance-manual excerpts."
         excerpts = "\n\n".join(
             f"- [{block['citation']}] {block.get('document_title') or 'Uploaded document'}"
-            f" (source classification: {block.get('source_authority', 'unknown')})"
-            f"{', page ' + str(block['page_number']) if block.get('page_number') else ''}: "
+            f"{', page ' + str(block['page_number']) if block.get('page_number') else ''}"
+            f" (source classification: {block.get('source_authority', 'unknown')}): "
             f"{block['content'].strip()}"
             for block in selected
         )
