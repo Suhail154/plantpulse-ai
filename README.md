@@ -1065,3 +1065,8 @@ python scripts/evaluate_local_rag.py
 ```
 
 Use reviewed, permission-cleared OEM manuals and independently labelled relevant passages before treating benchmark metrics as meaningful. Synthetic fixtures do not demonstrate industrial accuracy or safe maintenance advice.
+
+
+## Equipment-scoped knowledge workspace (M7.10)
+
+The Knowledge base page lets a user select a registered motor or pump as the equipment scope for both manual uploads and questions. Uploaded documents inherit the selected asset's equipment type and code; leaving the selection blank keeps the document factory-wide. Searches send the selected asset metadata to the API, which limits results to matching asset documents plus factory-wide references before applying local ranking. Retrieved citations display the document revision and equipment scope. This is a retrieval aid only: users must verify the current approved manual and applicable safety procedure before acting.
