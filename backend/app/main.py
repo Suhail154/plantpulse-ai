@@ -8,7 +8,13 @@ from app.routers.anomalies import router as anomalies_router
 from app.routers.knowledge import router as knowledge_router
 from app.routers.auth import router as auth_router
 
-if settings.app_env == "production" and settings.jwt_secret_key == "development-only-change-this-secret-before-deploying":
+if settings.app_env == "production" and (
+    len(settings.jwt_secret_key) < 32
+    or settings.jwt_secret_key in {
+        "development-only-change-this-secret-before-deploying",
+        "replace-with-a-long-random-secret",
+    }
+):
     raise RuntimeError("JWT_SECRET_KEY must be set to a unique secret in production.")
 
 app = FastAPI(title=settings.app_name, version="0.6.0")
