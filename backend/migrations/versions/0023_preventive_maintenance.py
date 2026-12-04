@@ -24,6 +24,7 @@ def upgrade():
             sa.Column("priority", sa.String(16), nullable=False, server_default="medium"),
             sa.Column("interval_days", sa.Integer(), nullable=True),
             sa.Column("interval_runtime_hours", sa.Float(), nullable=True),
+            sa.Column("runtime_sensor_id", sa.Uuid(), sa.ForeignKey("sensors.id", ondelete="SET NULL"), nullable=True),
             sa.Column("next_due_at", sa.DateTime(timezone=True), nullable=True),
             sa.Column("next_due_runtime_hours", sa.Float(), nullable=True),
             sa.Column("checklist", sa.JSON(), nullable=False, server_default="[]"),
