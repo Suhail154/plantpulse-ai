@@ -173,6 +173,7 @@ class KnowledgeDocument(Base):
     is_current: Mapped[bool] = mapped_column(default=True, nullable=False)
     content_type: Mapped[str] = mapped_column(String(100), nullable=False)
     storage_path: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    extraction_diagnostics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     equipment_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
     equipment_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
