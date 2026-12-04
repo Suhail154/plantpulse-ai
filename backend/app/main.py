@@ -1,4 +1,10 @@
-from fastapi import FastAPI
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.database import get_db
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.routers.equipment import router as equipment_router
@@ -46,6 +52,34 @@ app.add_middleware(
 @app.get("/health", tags=["system"])
 def health():
     return {"status": "ok", "service": "plantpulse-api", "version": "1.0.0"}
+
+
+@app.get("/ready", tags=["system"])
+def readiness(db: Session = Depends(get_db)):
+    """Dependency readiness check; returns no credentials or infrastructure details."""
+    database_ready = False
+    try:
+        db.execute(text("SELECT 1"))
+        database_ready = True
+    except Exception:
+        db.rollback()
+
+    storage_root = Path(settings.rag_storage_dir).expanduser()
+    storage_ready = storage_root.is_dir()
+    if storage_ready:
+        import os
+        storage_ready = os.access(storage_root, os.R_OK | os.W_OK)
+
+    checks = {
+        "database": "ready" if database_ready else "unavailable",
+        "document_storage": "ready" if storage_ready else "unavailable",
+    }
+    if not all((database_ready, storage_ready)):
+        raise HTTPException(
+            status_code=503,
+            detail={"status": "not_ready", "checks": checks},
+        )
+    return {"status": "ready", "checks": checks}
 
 app.include_router(equipment_router, prefix=settings.api_v1_prefix)
 app.include_router(telemetry_router, prefix=settings.api_v1_prefix)
