@@ -832,3 +832,61 @@ def test_factory_currency_setting_is_admin_only_and_costs_report_currency(client
     assert other.put("/api/v1/factory/settings/currency", json={"currency_code": "EUR"}).status_code == 200
     assert client.get("/api/v1/factory/settings/currency").json()["currency_code"] == "USD"
     other.close()
+
+
+def test_sla_policy_configures_work_order_targets_and_first_response(client):
+    defaults = client.get("/api/v1/work-orders/sla-policies")
+    assert defaults.status_code == 200
+    critical = next(row for row in defaults.json() if row["priority"] == "critical")
+    assert critical["response_minutes"] == 15
+    assert critical["resolution_minutes"] == 240
+    assert critical["is_custom"] is False
+
+    updated = client.put("/api/v1/work-orders/sla-policies/critical", json={
+        "response_minutes": 5, "resolution_minutes": 90,
+    })
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["is_custom"] is True
+
+    equipment_id = create_motor_and_sensor(client)
+    order_response = client.post("/api/v1/work-orders", json={
+        "equipment_id": equipment_id, "title": "Inspect critical motor",
+        "priority": "critical",
+    })
+    assert order_response.status_code == 201, order_response.text
+    order = order_response.json()
+    assert order["sla_response_due_at"] is not None
+    assert order["sla_resolution_due_at"] is not None
+    assert order["first_response_at"] is None
+    assert order["response_sla_status"] == "pending"
+
+    started = client.patch(f"/api/v1/work-orders/{order['id']}", json={"status": "in_progress"})
+    assert started.status_code == 200, started.text
+    assert started.json()["first_response_at"] is not None
+    assert started.json()["response_sla_status"] in {"met", "breached"}
+
+    forbidden = client.put("/api/v1/work-orders/sla-policies/high", json={
+        "response_minutes": 10, "resolution_minutes": 20,
+    })
+    assert forbidden.status_code == 200
+
+
+def test_sla_policy_is_factory_scoped(client):
+    other = TestClient(app)
+    registered = other.post("/api/v1/auth/register", json={
+        "factory_name": "Separate SLA Factory",
+        "full_name": "Separate SLA Admin",
+        "email": "separate-sla@test.example",
+        "password": "Strong-Separate-SLA-Password-123!",
+    })
+    assert registered.status_code == 201
+    other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
+    changed = other.put("/api/v1/work-orders/sla-policies/critical", json={
+        "response_minutes": 2, "resolution_minutes": 30,
+    })
+    assert changed.status_code == 200
+    first_factory = client.get("/api/v1/work-orders/sla-policies").json()
+    second_factory = other.get("/api/v1/work-orders/sla-policies").json()
+    assert next(x for x in first_factory if x["priority"] == "critical")["response_minutes"] == 15
+    assert next(x for x in second_factory if x["priority"] == "critical")["response_minutes"] == 2
+    other.close()
