@@ -1,0 +1,100 @@
+"""Document parsing, chunking, embeddings, and grounded retrieval for PlantPulse RAG."""
+import hashlib
+import math
+import re
+from io import BytesIO
+
+from openai import OpenAI
+from pypdf import PdfReader
+
+from app.config import settings
+
+
+def extract_text(filename: str, content_type: str, raw: bytes) -> list[tuple[int | None, str]]:
+    if filename.lower().endswith(".pdf") or content_type == "application/pdf":
+        reader = PdfReader(BytesIO(raw))
+        pages = []
+        for number, page in enumerate(reader.pages, start=1):
+            text = (page.extract_text() or "").strip()
+            if text:
+                pages.append((number, text))
+        return pages
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError("Text documents must use UTF-8 encoding.") from exc
+    if not text.strip():
+        raise ValueError("The uploaded document contains no extractable text.")
+    return [(None, text)]
+
+
+def split_into_chunks(pages: list[tuple[int | None, str]], chunk_size: int = 1200, overlap: int = 180):
+    chunks = []
+    for page_number, text in pages:
+        normalized = re.sub(r"\s+", " ", text).strip()
+        start = 0
+        while start < len(normalized):
+            end = min(start + chunk_size, len(normalized))
+            if end < len(normalized):
+                boundary = normalized.rfind(" ", start + chunk_size // 2, end)
+                if boundary > start:
+                    end = boundary
+            piece = normalized[start:end].strip()
+            if piece:
+                chunks.append({"page_number": page_number, "content": piece})
+            if end >= len(normalized):
+                break
+            start = max(end - overlap, start + 1)
+    return chunks
+
+
+def content_hash(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _client() -> OpenAI:
+    if not settings.openai_api_key:
+        raise RuntimeError("RAG is not configured. Set OPENAI_API_KEY in the API environment.")
+    return OpenAI(api_key=settings.openai_api_key)
+
+
+def create_embeddings(texts: list[str]) -> list[list[float]]:
+    response = _client().embeddings.create(model=settings.rag_embedding_model, input=texts)
+    return [item.embedding for item in response.data]
+
+
+def cosine_similarity(left: list[float], right: list[float]) -> float:
+    if len(left) != len(right) or not left:
+        return 0.0
+    dot = sum(a * b for a, b in zip(left, right))
+    left_norm = math.sqrt(sum(a * a for a in left))
+    right_norm = math.sqrt(sum(b * b for b in right))
+    if left_norm == 0 or right_norm == 0:
+        return 0.0
+    return dot / (left_norm * right_norm)
+
+
+def answer_with_sources(question: str, context_blocks: list[dict]) -> str:
+    context = "\n\n".join(
+        f"[{block['citation']}] {block['content']}" for block in context_blocks
+    )
+    prompt = (
+        "You are PlantPulse AI, a maintenance decision-support assistant. "
+        "Answer only from the supplied source excerpts. Cite every material factual claim "
+        "using the exact bracket citation labels, such as [S1]. Do not invent sources, "
+        "manual specifications, fault causes, procedures, or safety instructions. "
+        "If the excerpts do not contain enough evidence, say what is missing and ask for "
+        "the relevant equipment manual or inspection data. Distinguish source facts from "
+        "cautious suggestions. Never recommend bypassing guards, interlocks, lockout/tagout, "
+        "or manufacturer safety procedures. A qualified person must verify any maintenance action.\n\n"
+        f"QUESTION:\n{question}\n\nSOURCE EXCERPTS:\n{context}"
+    )
+    response = _client().chat.completions.create(
+        model=settings.rag_chat_model,
+        temperature=0.1,
+        messages=[
+            {"role": "system", "content": "Provide concise, evidence-grounded industrial maintenance support."},
+            {"role": "user", "content": prompt},
+        ],
+    )
+    return response.choices[0].message.content or "I could not generate an answer from the supplied sources."
