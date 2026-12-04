@@ -304,7 +304,14 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
  const [evaluation,setEvaluation]=useState<any>(null);
  const [evaluationBusy,setEvaluationBusy]=useState(false);
  const [evaluationError,setEvaluationError]=useState("");
- async function load(){try{setDocs(await api<any[]>("/knowledge/documents"));}catch(e){setError(e instanceof Error?e.message:"Unable to load documents.");}}
+ const [governance,setGovernance]=useState<any>(null);
+ const [governanceError,setGovernanceError]=useState("");
+ async function loadGovernance(){
+  setGovernanceError("");
+  try{setGovernance(await api<any>("/knowledge/governance/summary"));}
+  catch(e){setGovernanceError(e instanceof Error?e.message:"Unable to load governance summary.");}
+ }
+ async function load(){try{setDocs(await api<any[]>("/knowledge/documents"));await loadGovernance();}catch(e){setError(e instanceof Error?e.message:"Unable to load documents.");}}
  useEffect(()=>{load();api<Equipment[]>("/equipment").then(setEquipment).catch(()=>setEquipment([]));api<any>("/auth/me").then(me=>setIsFactoryAdmin(me.role==="factory_admin")).catch(()=>setIsFactoryAdmin(false));},[]);
  const selectedEquipment=equipment.find(item=>item.id===selectedEquipmentId);
  async function runEvaluation(){
@@ -424,6 +431,25 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
  }
  return <section>
   <PageHeading eyebrow="MAINTENANCE INTELLIGENCE" title="Knowledge base" description="Manage factory manuals stored locally and ask questions grounded in their contents."/>
+  <div className="panel p-5 mt-6">
+   <div className="flex flex-wrap items-center justify-between gap-3">
+    <div><h3 className="font-bold">Knowledge governance</h3><p className="text-xs muted mt-1">Factory-scoped document lifecycle overview. Counts include all versions unless labelled current.</p></div>
+    <button className="btn-ghost text-xs" onClick={loadGovernance} disabled={busy}>Refresh overview</button>
+   </div>
+   {governanceError&&<p className="text-xs text-rose-300 mt-3">{governanceError}</p>}
+   {governance&&<div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3 mt-4">
+    {[
+     ["Current manuals",governance.current_documents],
+     ["Pending review",governance.pending_review],
+     ["Approved versions",governance.approved],
+     ["Archived versions",governance.archived],
+     ["Superseded versions",governance.superseded],
+    ].map(([label,value]:any)=><div key={label} className="rounded-lg bg-[#0b1523] p-3"><div className="text-[11px] muted">{label}</div><div className="text-xl font-bold mt-1">{value??0}</div></div>)}
+   </div>}
+   {governance?.review_required&&<p className="text-xs text-amber-300 mt-3">Review queue: {governance.pending_review} current document(s) need a factory administrator decision before standard RAG can use them.</p>}
+   {governance&&!governance.review_required&&<p className="text-xs text-teal-300 mt-3">No current documents are waiting for approval.</p>}
+   <p className="text-[10px] muted mt-2">These are workflow counts, not a measure of manual authenticity, technical correctness, or maintenance safety.</p>
+  </div>
 
   <div className="panel p-5 mt-6">
    <div className="flex flex-wrap items-center justify-between gap-3">
