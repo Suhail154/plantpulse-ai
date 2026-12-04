@@ -90,17 +90,26 @@ def extract_timestamp(data_value) -> datetime:
 
 
 def record_gateway_status(status: str, last_error: str | None = None, connected: bool = False, read: bool = False):
+    if not settings.opcua_factory_id:
+        raise RuntimeError("OPCUA_FACTORY_ID must identify the owning factory")
+    try:
+        factory_id = uuid.UUID(settings.opcua_factory_id)
+    except ValueError as exc:
+        raise RuntimeError("OPCUA_FACTORY_ID must be a valid UUID") from exc
     now = datetime.now(timezone.utc)
     with SessionLocal() as db:
         row = db.get(GatewayStatus, settings.opcua_gateway_id)
         if row is None:
             row = GatewayStatus(
                 gateway_id=settings.opcua_gateway_id,
+                factory_id=factory_id,
                 protocol="opcua",
                 endpoint_url=settings.opcua_endpoint_url or "not-configured",
                 status=status,
             )
             db.add(row)
+        if row.factory_id != factory_id:
+            raise RuntimeError("Configured OPC UA factory does not match the registered gateway owner")
         row.endpoint_url = settings.opcua_endpoint_url or "not-configured"
         row.status = status
         row.last_error = last_error[:500] if last_error else None
@@ -155,6 +164,8 @@ async def run_gateway():
         raise RuntimeError("OPCUA_ENABLED must be true to start the OPC UA gateway")
     if not settings.opcua_endpoint_url:
         raise RuntimeError("OPCUA_ENDPOINT_URL is required")
+    if not settings.opcua_factory_id:
+        raise RuntimeError("OPCUA_FACTORY_ID is required to enforce factory ownership")
     if settings.app_env.lower() == "production" and not settings.opcua_security_string:
         raise RuntimeError("OPCUA_SECURITY_STRING with SignAndEncrypt is required in production")
     if settings.opcua_poll_interval_seconds <= 0:
