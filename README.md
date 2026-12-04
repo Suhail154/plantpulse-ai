@@ -1122,3 +1122,9 @@ Each retrieved source is shown as an individual citation with its document title
 ### Knowledge governance dashboard (M7.21)
 
 The Knowledge Base now includes a factory-scoped governance overview with counts for current manuals, pending review, approved versions, archived versions, and superseded versions. A review-required notice appears while current documents are awaiting a factory administrator decision. The authenticated `GET /api/v1/knowledge/governance/summary` endpoint calculates these counts from the signed-in user's factory only; it does not expose document names or data from other factories. Counts include all stored versions except the separately labelled current-manual count. These are workflow indicators, not evidence of document authenticity, technical correctness, or maintenance safety.
+
+
+
+### Review accountability in version history (M7.22)
+
+Expanding a manual's version history now shows the reviewer identity (name, or email when a name is unavailable), review timestamp, lifecycle decision, and optional review note for each revision. The version-history API joins reviewer records only within the document's existing factory-scoped version series. If a reviewer account is later deleted, its foreign key is cleared and the UI labels the reviewer as a former user. Review actions also continue to create factory audit-log events. This is an accountability aid, not a substitute for a formal controlled-document system or independent verification of OEM authenticity and technical correctness.
