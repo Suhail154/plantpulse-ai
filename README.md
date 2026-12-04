@@ -606,7 +606,7 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M5.4.2 — factory-scoped suppliers, draft/place/cancel purchase orders, partial receiving, and weighted-average inventory cost updates
 - [x] M5.4.3 — work-order stock reservations, reorder-point alerts, and factory currency settings
 - [x] M5.4.4 — configurable work-order SLAs, breach escalation, and optional SMTP email delivery
-- [ ] M5.4.5 — notification preferences, quiet hours, and escalation schedules
+- [x] M5.4.5 — notification preferences, quiet hours, escalation schedules, and delivery status
 
 ## Safety
 
@@ -712,3 +712,13 @@ Reservations and stock deductions are transactional. PostgreSQL row locks serial
 - Start all services with `docker compose up -d --build`. The SLA and email workers start with the normal Compose stack; email remains inactive until explicitly enabled.
 - The SLA targets and worker are application-level scheduling controls, not a guarantee of real-time response. Validate polling intervals, SMTP deliverability, escalation ownership, and factory-specific SLA definitions before production use.
 - This increment does not yet provide quiet hours, user notification preferences, SMS/push, external ticketing, or a configurable multi-level escalation chain.
+
+
+## M5.4.5 — Notification preferences, quiet hours, and escalation
+
+- `GET /api/v1/notifications/preferences` returns the signed-in user's email settings.
+- `PUT /api/v1/notifications/preferences` updates email opt-in, selected event types, quiet-hour start/end, and an IANA timezone (for example `Asia/Kolkata`). An empty event-type list means all email event types.
+- Quiet hours are applied to email only. In-app notifications remain available immediately. Messages queued during quiet hours are deferred until the next local quiet-hours end.
+- `GET /api/v1/notifications/email-deliveries` shows only the signed-in user's delivery status, attempts, next retry, sent timestamp, and bounded last error. Delivery states include pending, sent, failed, and suppressed.
+- SLA policies now include an escalation delay in minutes. Each work order snapshots its escalation deadline at creation. Once reached, active factory administrators and maintenance engineers receive an idempotent escalation notification (and optional email); changing the policy affects newly created work orders only.
+- Escalation is a single configured step, not a multi-level escalation tree. Quiet hours currently defer email only; in-app escalation is not delayed. SMS/push and provider webhooks are not included.
