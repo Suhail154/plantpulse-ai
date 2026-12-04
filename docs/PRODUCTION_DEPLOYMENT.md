@@ -2,6 +2,10 @@
 
 This is a production-oriented Docker Compose baseline for a **single Linux host**. It is not a managed cloud deployment, a high-availability design, or a substitute for a factory OT/security review.
 
+## Database image requirement
+
+The Compose profiles use `pgvector/pgvector:pg16`, not the plain PostgreSQL image, because the knowledge-retrieval schema requires the PostgreSQL `vector` extension. Keep the major PostgreSQL version aligned with the tested migrations and take a verified backup before changing the database image or major version.
+
 ## 1. Host prerequisites
 
 - A supported Linux server with Docker Engine and the Compose plugin.
