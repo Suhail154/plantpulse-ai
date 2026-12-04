@@ -1098,8 +1098,8 @@ def test_equipment_maintenance_context_combines_live_factory_records(client):
     assert sensor.status_code == 201
 
     csv_content = (
-        "event_id,sensor_code,timestamp,value,unit\\n"
-        "ctx-live-event-1,CTX-LIVE-TEMP,2026-12-04T09:00:00Z,68.5,degC\\n"
+        "event_id,sensor_code,timestamp,value,unit\n"
+        "ctx-live-event-1,CTX-LIVE-TEMP,2026-12-04T09:00:00Z,68.5,degC\n"
     )
     upload = client.post(
         "/api/v1/telemetry/upload-csv",
