@@ -39,6 +39,13 @@ class RestoreRequest(BaseModel):
         return self
 
 
+def _as_utc(value):
+    """SQLite may return naive datetimes for timezone-aware columns; stored values are UTC."""
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def _row(event):
     return {"id": str(event.id), "equipment_id": str(event.equipment_id),
         "source_work_order_id": str(event.source_work_order_id) if event.source_work_order_id else None,
@@ -94,11 +101,11 @@ def restore_downtime(downtime_id: uuid.UUID, payload: RestoreRequest,
         raise HTTPException(status_code=404, detail="Downtime event not found.")
     if event.restored_at is not None:
         raise HTTPException(status_code=409, detail="Downtime event is already closed.")
-    if payload.restored_at < event.started_at:
+    if _as_utc(payload.restored_at) < _as_utc(event.started_at):
         raise HTTPException(status_code=422, detail="restored_at cannot be earlier than started_at.")
     if payload.restored_at.astimezone(timezone.utc) > datetime.now(timezone.utc):
         raise HTTPException(status_code=422, detail="restored_at cannot be in the future.")
-    event.restored_at = payload.restored_at
+    event.restored_at = payload.restored_at.astimezone(timezone.utc)
     record_audit(db, factory_id=user.factory_id, actor_user_id=user.id,
         action="downtime.restored", resource_type="downtime_event", resource_id=str(event.id),
         details={"equipment_id": str(event.equipment_id)})
