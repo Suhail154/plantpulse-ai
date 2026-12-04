@@ -2,7 +2,7 @@ import io
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -10,8 +10,7 @@ from app.database import Base, get_db
 from app.main import app
 from app.routers import knowledge
 from app import knowledge_ingestion
-from app.models import KnowledgeDocument, KnowledgeIngestionJob
-from sqlalchemy import select
+from app.models import KnowledgeIngestionJob
 
 
 @pytest.fixture()
@@ -206,3 +205,31 @@ def test_ingestion_job_status_returns_404_for_unknown_job(client):
 
     response = client.get(f"/api/v1/knowledge/ingestion-jobs/{uuid.uuid4()}")
     assert response.status_code == 404
+
+
+
+def test_worker_recovers_stale_processing_job(client, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    content = b"Motor pump maintenance instructions for restart recovery."
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("recovery.txt", io.BytesIO(content), "text/plain")},
+    )
+    assert uploaded.status_code == 202
+    job_id = uploaded.json()["job_id"]
+
+    db_generator = app.dependency_overrides[get_db]()
+    db = next(db_generator)
+    try:
+        job = db.get(KnowledgeIngestionJob, job_id)
+        job.status = "processing"
+        job.started_at = datetime.now(timezone.utc) - timedelta(minutes=16)
+        db.commit()
+    finally:
+        db.close()
+
+    assert run_one_ingestion_job(monkeypatch) is True
+    status = client.get(f"/api/v1/knowledge/ingestion-jobs/{job_id}")
+    assert status.json()["status"] == "succeeded"
+    assert status.json()["attempts"] == 1
