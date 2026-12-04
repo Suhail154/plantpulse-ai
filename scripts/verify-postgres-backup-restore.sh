@@ -49,8 +49,7 @@ VALUES (1, 'synthetic-backup-check', '[0.1,0.2,0.3]');
 SQL
 
 echo "Creating custom-format backup ..."
-docker exec "$CONTAINER" pg_dump -U "$USER" -d "$DB" -Fc -f /tmp/plantpulse-restore-check.dump
-docker cp "$CONTAINER:/tmp/plantpulse-restore-check.dump" "$DUMP"
+docker exec "$CONTAINER" pg_dump -U "$USER" -d "$DB" -Fc > "$DUMP"
 test -s "$DUMP"
 pg_restore --list "$DUMP" | grep -q "TABLE public restore_probe"
 docker cp "$DUMP" "$CONTAINER:/tmp/plantpulse-restore-check.dump"
