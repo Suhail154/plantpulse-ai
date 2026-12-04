@@ -335,15 +335,26 @@ def ask_maintenance_question(
     question: str = Form(..., min_length=5, max_length=2000),
     equipment_type: str | None = Form(default=None),
     equipment_code: str | None = Form(default=None),
+    include_unapproved: bool = Form(default=False),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     query = question.strip()
     if len(query) < 5:
         raise HTTPException(status_code=422, detail="Question must contain at least five non-space characters.")
+    if include_unapproved and user.role not in {"factory_admin", "maintenance_engineer"}:
+        raise HTTPException(status_code=403, detail="Review-mode retrieval requires a maintenance engineer or factory administrator role.")
     statement = select(KnowledgeChunk, KnowledgeDocument).join(
         KnowledgeDocument, KnowledgeChunk.document_id == KnowledgeDocument.id
-    ).where(KnowledgeDocument.is_current.is_(True), KnowledgeDocument.factory_id == user.factory_id)
+    ).where(
+        KnowledgeDocument.is_current.is_(True),
+        KnowledgeDocument.factory_id == user.factory_id,
+        KnowledgeDocument.lifecycle_status != "archived",
+    )
+    if include_unapproved:
+        statement = statement.where(KnowledgeDocument.lifecycle_status.in_(["approved", "pending_review"]))
+    else:
+        statement = statement.where(KnowledgeDocument.lifecycle_status == "approved")
     if equipment_code:
         statement = statement.where(
             (KnowledgeDocument.equipment_code == equipment_code)
