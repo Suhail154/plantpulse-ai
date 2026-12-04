@@ -11,10 +11,10 @@ This directory contains Terraform for a future AWS deployment. **It does not cre
 - ECR repositories for the two container images.
 - Private S3 bucket for knowledge documents and future backup artifacts.
 - SSM Parameter Store SecureString values for the database URL and JWT secret.
-- CloudWatch log groups with 14-day retention.
+- CloudWatch log groups with 14-day retention.\n- Separate ECS Fargate services for MQTT telemetry ingestion, RAG knowledge ingestion, preventive maintenance, overdue work orders, SLA checks and email delivery.
 - Security groups that keep PostgreSQL private and allow application ports only from the load balancer.
 
-The first cloud slice deliberately leaves MQTT/OPC UA factory connectivity out of this Terraform baseline. Keep the current edge gateway and secure MQTT design until a factory VPN/network path and OT security review are available. Do not expose PLCs or permit machine-control writes.
+The AWS worker slice deploys the existing MQTT telemetry ingestor as a separate ECS service. It requires an approved TLS broker hostname and pre-created SSM SecureString parameters for its username, password and CA certificate PEM. Use a private VPN-connected broker endpoint for a factory deployment; do not expose factory networks directly to the public internet. OPC UA remains on the factory-side gateway, where it can read local control-system data without opening inbound cloud access. Do not expose PLCs or permit machine-control writes.
 
 ## Important cost warning
 
@@ -45,14 +45,14 @@ These commands validate the configuration and download provider plugins; they do
 1. Create an AWS account and enable MFA on the root user; do not create root access keys.
 2. Create a least-privilege deployment identity and configure AWS CLI credentials locally.
 3. Set a billing budget and alert before provisioning.
-4. Build and push the backend and frontend images to the ECR repositories.
-5. Configure the production API environment variables, CORS origin, RAG settings, and object storage integration. The current application must be updated to use S3 for uploaded knowledge files before setting `KNOWLEDGE_STORAGE_BACKEND=s3`; this blueprint does not claim that integration already exists.
-6. Provide a domain and ACM certificate, then set `certificate_arn` and restrict `allowed_http_cidr` as appropriate.
-7. Run `terraform plan`, review every resource and estimated charge, and only then consider `terraform apply`.
-8. Test database migrations, login, telemetry, background workers, WebSockets, backups and restore in a non-production environment before onboarding factory systems.
+4. Build and push the backend and frontend images to the ECR repositories. The backend image is reused by the API and each background worker with a different container command.\n5. Create SSM SecureString parameters for the MQTT broker username, password and trusted CA PEM; pass only their parameter ARNs in Terraform variables. If RAG ingestion is enabled, also provide the OpenAI API key parameter ARN. SMTP credentials are optional and should be supplied only if email delivery is enabled.
+6. Configure the production API environment variables, CORS origin, RAG settings, and object storage integration. The current application must be updated to use S3 for uploaded knowledge files before setting `KNOWLEDGE_STORAGE_BACKEND=s3`; this blueprint does not claim that integration already exists.
+7. Provide a domain and ACM certificate, then set `certificate_arn` and restrict `allowed_http_cidr` as appropriate.
+8. Run `terraform plan`, review every resource and estimated charge, and only then consider `terraform apply`.
+9. Test database migrations, login, telemetry, background workers, WebSockets, backups and restore in a non-production environment before onboarding factory systems.
 
 ## Known gaps before production
 
-This is an initial cloud foundation, not a complete cloud migration. It does not yet deploy the background worker fleet, MQTT broker, OPC UA gateway, scheduled backups, WAF, VPN/private factory connectivity, autoscaling, high availability, disaster recovery, centralized alerting, or automated certificate/DNS management. The backend currently stores knowledge uploads locally; S3 bucket provisioning alone does not migrate that storage path. Add and test those integrations as separate milestones.
+This is an initial cloud foundation, not a complete cloud migration. It does not deploy the MQTT broker itself, an OPC UA cloud gateway, scheduled backups, WAF, VPN/private factory connectivity, autoscaling, high availability, disaster recovery, centralized alerting, or automated certificate/DNS management. Worker services default to zero tasks; enable them only after their dependencies and secrets are in place. The telemetry ingestor is intentionally limited to one task until MQTT shared-subscription/client-ID scaling is designed. The backend currently stores knowledge uploads locally; S3 bucket provisioning alone does not migrate that storage path. Add and test those integrations as separate milestones.
 
 Never commit Terraform state, `.tfvars`, AWS credentials, generated passwords, private keys, or customer data. Terraform state can contain secrets; use a protected remote state backend with encryption, locking and restricted access before a team/production deployment.
