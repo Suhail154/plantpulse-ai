@@ -10,7 +10,7 @@ from app.config import settings
 from app.database import get_db
 from app.audit import record_audit
 from app.models import Equipment, KnowledgeChunk, KnowledgeDocument, KnowledgeIngestionJob, User
-from app.routers.auth import get_current_user, require_knowledge_editor
+from app.routers.auth import get_current_user, require_knowledge_editor, require_factory_admin
 from app.document_storage import delete_document_file, resolve_document_path
 from fastapi.responses import FileResponse
 from app.rag_service import (
@@ -154,6 +154,9 @@ def list_knowledge_documents(user: User = Depends(get_current_user), db: Session
             "document_series_id": str(item.document_series_id),
             "version_number": item.version_number,
             "is_current": item.is_current,
+            "lifecycle_status": item.lifecycle_status,
+            "reviewed_at": item.reviewed_at,
+            "review_note": item.review_note,
             "extraction_diagnostics": item.extraction_diagnostics,
             "chunks_created": db.scalar(
                 select(func.count(KnowledgeChunk.id)).where(KnowledgeChunk.document_id == item.id)
@@ -181,6 +184,9 @@ def list_document_versions(document_id: uuid.UUID, user: User = Depends(get_curr
             "filename": item.filename,
             "version_number": item.version_number,
             "is_current": item.is_current,
+            "lifecycle_status": item.lifecycle_status,
+            "reviewed_at": item.reviewed_at,
+            "review_note": item.review_note,
             "content_sha256": item.content_sha256,
             "extraction_diagnostics": item.extraction_diagnostics,
             "uploaded_at": item.uploaded_at,
@@ -188,6 +194,26 @@ def list_document_versions(document_id: uuid.UUID, user: User = Depends(get_curr
         for item in versions
     ]
 
+
+@router.post("/documents/{document_id}/review")
+def review_knowledge_document(document_id: uuid.UUID, status: str = Form(...), note: str | None = Form(default=None, max_length=1000), admin: User = Depends(require_factory_admin), db: Session = Depends(get_db)):
+    if status not in {"approved", "archived"}:
+        raise HTTPException(status_code=422, detail="Review status must be approved or archived.")
+    document = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.id == document_id, KnowledgeDocument.factory_id == admin.factory_id).with_for_update())
+    if document is None:
+        raise HTTPException(status_code=404, detail="Knowledge document not found.")
+    if not document.is_current or document.lifecycle_status == "superseded":
+        raise HTTPException(status_code=409, detail="Only the current document version can be reviewed.")
+    if document.lifecycle_status == "archived":
+        raise HTTPException(status_code=409, detail="An archived document cannot be reactivated; upload a new revision.")
+    from datetime import datetime, timezone
+    document.lifecycle_status = status
+    document.reviewed_by_user_id = admin.id
+    document.reviewed_at = datetime.now(timezone.utc)
+    document.review_note = note.strip() if note and note.strip() else None
+    record_audit(db, factory_id=admin.factory_id, actor_user_id=admin.id, action="knowledge_document." + status, resource_type="knowledge_document", resource_id=str(document.id), details={"version": document.version_number, "note": document.review_note})
+    db.commit()
+    return {"document_id": str(document.id), "lifecycle_status": document.lifecycle_status, "reviewed_at": document.reviewed_at, "review_note": document.review_note}
 
 @router.post("/documents/{document_id}/versions", status_code=202)
 async def upload_document_version(
@@ -365,6 +391,7 @@ def ask_maintenance_question(
             ranked.sort(key=lambda item: item[0], reverse=True)
             selected = [item for item in ranked[:settings.rag_top_k] if item[0] >= settings.rag_min_similarity]
 
+    selected.sort(key=lambda item: (0 if item[2].lifecycle_status == "approved" else 1, -item[0]))
     if not selected:
         return {
             "answer": "I could not find sufficiently relevant information in the uploaded maintenance documents. Please add the correct equipment manual or maintenance record. Do not treat this as a diagnosis.",
@@ -391,6 +418,8 @@ def ask_maintenance_question(
             "equipment_type": document.equipment_type,
             "equipment_code": document.equipment_code,
             "document_version": document.version_number,
+            "document_status": document.lifecycle_status,
+            "reviewed_at": document.reviewed_at,
             "page_number": chunk.page_number,
             "chunk_index": chunk.chunk_index,
             "retrieval_score": round(score, 4),
@@ -410,4 +439,6 @@ def ask_maintenance_question(
             "citations": [],
             "grounded": False,
         }
+    if any(item["document_status"] != "approved" for item in citations):
+        answer = "REVIEW NOTICE: At least one cited document is not approved. Treat its content as unverified and have an authorized reviewer check the source before acting.\\n\\n" + answer
     return {"answer": answer, "citations": citations, "grounded": True}
