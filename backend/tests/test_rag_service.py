@@ -64,3 +64,17 @@ def test_answer_citation_validation_requires_only_retrieved_sources():
     assert not validate_answer_citations("Check the bearing [S3].", {"S1", "S2"})
     assert not validate_answer_citations("Check the bearing carefully.", {"S1", "S2"})
     assert not validate_answer_citations("No sources [S1] [S9].", {"S1", "S2"})
+
+
+def test_embedding_vector_uses_json_for_sqlite_and_vector_for_postgres():
+    from sqlalchemy.dialects import postgresql, sqlite
+    from app.models import EmbeddingVector, KnowledgeChunk
+    from sqlalchemy import select
+
+    embedding_type = EmbeddingVector(1536)
+    assert embedding_type.load_dialect_impl(sqlite.dialect()).__class__.__name__ == "JSON"
+    assert embedding_type.load_dialect_impl(postgresql.dialect()).__class__.__name__ == "Vector"
+
+    expression = KnowledgeChunk.embedding.cosine_distance([0.0] * 1536)
+    sql = str(select(expression).compile(dialect=postgresql.dialect()))
+    assert "<=>" in sql
