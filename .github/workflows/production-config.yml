@@ -5,6 +5,7 @@ on:
     paths:
       - "docker-compose.production.yml"
       - "frontend/Dockerfile"
+      - "backend/Dockerfile"
       - "infrastructure/nginx/**"
       - "infrastructure/mosquitto/**"
       - ".env.production.example"
