@@ -1,0 +1,51 @@
+name: Local Compose smoke test
+
+on:
+  push:
+    paths:
+      - "backend/**"
+      - "docker-compose.yml"
+      - ".env.example"
+      - "infrastructure/mosquitto/**"
+      - ".github/workflows/local-stack-smoke.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - "docker-compose.yml"
+      - ".env.example"
+      - "infrastructure/mosquitto/**"
+      - ".github/workflows/local-stack-smoke.yml"
+
+jobs:
+  compose-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Prepare local environment
+        run: cp .env.example .env
+      - name: Start local Compose stack
+        run: docker compose up --build -d
+      - name: Wait for dependency readiness
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8000/ready >/dev/null; then
+              echo "PlantPulse API is ready"
+              exit 0
+            fi
+            sleep 5
+          done
+          docker compose ps
+          docker compose logs --tail=200 api db
+          exit 1
+      - name: Run black-box API smoke test with synthetic records
+        run: python backend/scripts/smoke_test_local_stack.py
+      - name: Collect service status
+        if: always()
+        run: |
+          docker compose ps
+          docker compose logs --tail=80 api telemetry-ingestor knowledge-ingestion-worker || true
+      - name: Stop disposable CI stack
+        if: always()
+        run: docker compose down -v
