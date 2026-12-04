@@ -521,3 +521,122 @@ def test_notifications_can_be_marked_read_in_bulk(client):
     assert result.status_code == 200
     assert result.json()["updated"] == 2
     assert client.get("/api/v1/notifications").json()["unread_count"] == 0
+
+
+def test_parts_inventory_usage_labor_and_work_order_cost_summary(client):
+    equipment_id = create_motor_and_sensor(client)
+    order = client.post("/api/v1/work-orders", json={
+        "equipment_id": equipment_id,
+        "title": "Replace motor bearing",
+        "priority": "high",
+    })
+    assert order.status_code == 201, order.text
+    work_order_id = order.json()["id"]
+
+    created_part = client.post("/api/v1/parts", json={
+        "part_number": "brg-6205",
+        "name": "6205 Motor Bearing",
+        "unit": "each",
+        "quantity_on_hand": "10.000",
+        "unit_cost": "12.50",
+    })
+    assert created_part.status_code == 201, created_part.text
+    part_id = created_part.json()["id"]
+    assert created_part.json()["part_number"] == "BRG-6205"
+
+    duplicate = client.post("/api/v1/parts", json={
+        "part_number": "BRG-6205", "name": "Duplicate bearing"
+    })
+    assert duplicate.status_code == 409
+
+    usage = client.post(f"/api/v1/work-orders/{work_order_id}/parts", json={
+        "part_id": part_id, "quantity": "2.500", "notes": "Bearing replacement"
+    })
+    assert usage.status_code == 201, usage.text
+    assert usage.json()["line_cost"] == 31.25
+    stock = client.get("/api/v1/parts").json()
+    assert stock[0]["quantity_on_hand"] == 7.5
+
+    insufficient = client.post(f"/api/v1/work-orders/{work_order_id}/parts", json={
+        "part_id": part_id, "quantity": "8.000"
+    })
+    assert insufficient.status_code == 409
+
+    labor_user = client.post("/api/v1/auth/users", json={
+        "full_name": "Cost Test Technician",
+        "email": "cost-tech@test.example",
+        "password": "Strong-Cost-Tech-Password-123!",
+        "role": "technician",
+    })
+    assert labor_user.status_code == 201, labor_user.text
+    labor = client.post(f"/api/v1/work-orders/{work_order_id}/labor", json={
+        "technician_user_id": labor_user.json()["user_id"],
+        "hours": "1.50",
+        "hourly_rate": "40.00",
+        "notes": "Bearing replacement work",
+        "performed_at": "2026-12-04T10:00:00Z",
+    })
+    assert labor.status_code == 201, labor.text
+    assert labor.json()["line_cost"] == 60.0
+
+    costs = client.get(f"/api/v1/work-orders/{work_order_id}/costs")
+    assert costs.status_code == 200
+    assert costs.json()["parts_cost"] == 31.25
+    assert costs.json()["labor_cost"] == 60.0
+    assert costs.json()["total_cost"] == 91.25
+    assert costs.json()["parts_lines"] == 1
+    assert costs.json()["labor_entries"] == 1
+
+    assert len(client.get(f"/api/v1/work-orders/{work_order_id}/parts").json()) == 1
+    assert len(client.get(f"/api/v1/work-orders/{work_order_id}/labor").json()) == 1
+    actions = {row["action"] for row in client.get("/api/v1/audit-logs").json()}
+    assert {"part.created", "work_order.part_used", "work_order.labor_recorded"} <= actions
+
+
+def test_parts_inventory_adjustment_and_factory_isolation(client):
+    created = client.post("/api/v1/parts", json={
+        "part_number": "FILTER-001", "name": "Oil Filter",
+        "quantity_on_hand": "3", "unit_cost": "8.00",
+    })
+    assert created.status_code == 201, created.text
+    part_id = created.json()["id"]
+
+    adjusted = client.post(f"/api/v1/parts/{part_id}/adjustments", json={
+        "quantity_delta": "2.000", "reason": "Received supplier delivery"
+    })
+    assert adjusted.status_code == 200
+    assert adjusted.json()["quantity_on_hand"] == 5.0
+
+    rejected = client.post(f"/api/v1/parts/{part_id}/adjustments", json={
+        "quantity_delta": "-6", "reason": "Invalid stock correction"
+    })
+    assert rejected.status_code == 409
+
+    other = TestClient(app)
+    registered = other.post("/api/v1/auth/register", json={
+        "factory_name": "Parts Isolation Factory",
+        "full_name": "Other Admin",
+        "email": "parts-isolation@test.example",
+        "password": "Strong-Parts-Isolation-Password-123!",
+    })
+    other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
+    assert other.get("/api/v1/parts").json() == []
+    assert other.post(f"/api/v1/parts/{part_id}/adjustments", json={
+        "quantity_delta": "1", "reason": "Cross factory attempt"
+    }).status_code == 404
+    other.close()
+
+
+def test_parts_and_labor_reject_invalid_values(client):
+    invalid_part = client.post("/api/v1/parts", json={
+        "part_number": "BAD", "name": "Bad part", "quantity_on_hand": "-1"
+    })
+    assert invalid_part.status_code == 422
+    equipment_id = create_motor_and_sensor(client)
+    order = client.post("/api/v1/work-orders", json={
+        "equipment_id": equipment_id, "title": "Inspect pump seal"
+    }).json()
+    invalid_labor = client.post(f"/api/v1/work-orders/{order['id']}/labor", json={
+        "hours": "0", "hourly_rate": "10"
+    })
+    assert invalid_labor.status_code == 422
