@@ -381,6 +381,7 @@ class WorkOrder(Base):
     preventive_plan_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("preventive_maintenance_plans.id", ondelete="SET NULL"), nullable=True, index=True)
     maintenance_checklist: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     maintenance_checklist_completed_items: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    maintenance_checklist_notes: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     first_response_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
