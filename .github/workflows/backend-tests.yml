@@ -57,7 +57,50 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r backend/requirements-dev.txt
-      - name: Apply PostgreSQL migrations
+      - name: Create legacy JSON embedding fixture at M4.1 schema
+        env:
+          DATABASE_URL: postgresql+psycopg://plantpulse:plantpulse_test_password@localhost:5432/plantpulse
+        working-directory: backend
+        run: |
+          alembic upgrade 0004_maintenance_knowledge
+          python - <<'PY'
+          import os
+          import uuid
+          from sqlalchemy import create_engine, text
+
+          engine = create_engine(os.environ["DATABASE_URL"])
+          document_id = uuid.uuid4()
+          chunk_id = uuid.uuid4()
+          vector_json = "[" + ",".join(["1.0"] + ["0.0"] * 1535) + "]"
+          with engine.begin() as connection:
+              connection.execute(text(
+                  "ALTER TABLE knowledge_chunks "
+                  "ALTER COLUMN embedding TYPE json USING embedding::text::json"
+              ))
+              connection.execute(text("""
+                  INSERT INTO knowledge_documents
+                  (id, title, filename, content_sha256, content_type)
+                  VALUES (:id, :title, :filename, :digest, :content_type)
+              """), {
+                  "id": document_id,
+                  "title": "legacy-pgvector-migration-fixture",
+                  "filename": "legacy-vector.json",
+                  "digest": "e" * 64,
+                  "content_type": "application/json",
+              })
+              connection.execute(text("""
+                  INSERT INTO knowledge_chunks
+                  (id, document_id, chunk_index, page_number, content, embedding)
+                  VALUES (:id, :document_id, 0, NULL, :content, CAST(:embedding AS json))
+              """), {
+                  "id": chunk_id,
+                  "document_id": document_id,
+                  "content": "Legacy JSON embedding that must migrate without data loss.",
+                  "embedding": vector_json,
+              })
+          engine.dispose()
+          PY
+      - name: Upgrade legacy embeddings to pgvector
         env:
           DATABASE_URL: postgresql+psycopg://plantpulse:plantpulse_test_password@localhost:5432/plantpulse
         working-directory: backend
