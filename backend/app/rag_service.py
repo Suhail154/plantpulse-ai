@@ -153,6 +153,9 @@ _LOCAL_TERM_CANONICAL = {
     "noisy": "noise", "sound": "noise", "fault": "failure",
     "breakdown": "failure", "failed": "failure", "service": "maintenance",
     "servicing": "maintenance", "amps": "current", "amperage": "current",
+    "brg": "bearing", "bearings": "bearing", "vib": "vibration",
+    "temp": "temperature", "lube": "lubrication", "press": "pressure",
+    "mech": "mechanical", "elec": "electrical", "mot": "motor",
 }
 
 def _search_tokens(text: str) -> list[str]:
@@ -169,8 +172,14 @@ def _search_tokens(text: str) -> list[str]:
     return normalized
 
 
-def rank_local_chunks(question: str, rows: list[tuple], top_k: int = 5) -> list[tuple[float, object, object]]:
-    """Rank (chunk, document) rows with BM25 for zero-cost offline retrieval."""
+def rank_local_chunks(
+    question: str,
+    rows: list[tuple],
+    top_k: int = 5,
+    equipment_type: str | None = None,
+    equipment_code: str | None = None,
+) -> list[tuple[float, object, object]]:
+    """Rank chunks with offline BM25 and small, explicit equipment metadata boosts."""
     query_terms = set(_search_tokens(question))
     if not query_terms or not rows or top_k < 1:
         return []
@@ -196,7 +205,13 @@ def rank_local_chunks(question: str, rows: list[tuple], top_k: int = 5) -> list[
             inverse_frequency = math.log(1 + (total - df + 0.5) / (df + 0.5))
             denominator = frequency + k1 * (1 - b + b * len(tokens) / max(average_length, 1))
             score += inverse_frequency * (frequency * (k1 + 1) / denominator)
+        # Prefer explicitly scoped manuals when the user selected an asset.
+        # Generic documents remain eligible as fallbacks, but are not boosted.
         if score > 0:
+            if equipment_code and getattr(document, "equipment_code", None) == equipment_code:
+                score *= 1.5
+            elif equipment_type and getattr(document, "equipment_type", None) == equipment_type:
+                score *= 1.2
             ranked.append((score, chunk, document))
     ranked.sort(key=lambda item: item[0], reverse=True)
     return ranked[:top_k]
