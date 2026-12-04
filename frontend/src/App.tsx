@@ -116,7 +116,7 @@ function App() {
         {page==="preventive"&&<PreventivePage equipment={equipment} plans={plans} refresh={refresh}/>}
         {page==="work-orders"&&(selectedOrder?<WorkOrderDetailPage order={selectedOrder} equipment={equipment} refresh={refresh} onBack={()=>setSelectedOrder(null)}/>:<section><PageHeading eyebrow="MAINTENANCE OPERATIONS" title="Work orders" description="Track assignments, priorities and maintenance progress." action={<button className="btn-primary flex items-center gap-2" onClick={()=>setModal("work-order")}><Plus size={16}/>Create work order</button>}/><div className="grid md:grid-cols-3 gap-4 mt-6"><MiniStat label="Open" value={openOrders.length} icon={<ClipboardList size={17}/>} /><MiniStat label="High / critical" value={openOrders.filter(o=>["high","critical"].includes(o.priority)).length} icon={<AlertTriangle size={17}/>} /><MiniStat label="Completed" value={orders.filter(o=>o.status==="completed").length} icon={<CheckCircle2 size={17}/>} /></div><div className="panel p-4 mt-5"><WorkOrderTable orders={orders} onSelect={setSelectedOrder}/></div></section>)}
         {page==="team"&&user?.role==="factory_admin"&&<FactoryTeamPage/>}
-        {page==="inventory"&&<InventoryPage/>}
+        {page==="inventory"&&<InventoryPage canManage={user?.role==="factory_admin"||user?.role==="maintenance_engineer"}/>}
         {page==="gateways"&&<GatewaysPage/>}
         {page==="audit"&&user?.role==="factory_admin"&&<AuditPage/>}
         {page==="sla"&&user?.role==="factory_admin"&&<SLAPoliciesPage/>}
