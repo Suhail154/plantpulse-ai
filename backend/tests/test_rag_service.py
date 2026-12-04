@@ -243,6 +243,26 @@ def test_local_retrieval_evaluation_reports_metrics():
     assert result["precision_at_k"] == 1.0
     assert result["recall_at_k"] == 1.0
     assert result["mean_reciprocal_rank"] == 1.0
+    assert result["unanswerable_queries"] == 0
+    assert result["false_positive_rate_on_unanswerable"] is None
+
+
+def test_local_retrieval_evaluation_measures_abstention():
+    from app.rag_evaluation import evaluate_local_retrieval
+
+    corpus = [
+        {"document_id": "motor", "content": "Motor bearing vibration and temperature inspection."},
+        {"document_id": "pump", "content": "Pump seal leakage and discharge pressure."},
+    ]
+    cases = [
+        {"question": "motor bearing vibration", "relevant_document_ids": ["motor"]},
+        {"question": "wireless network password", "relevant_document_ids": []},
+    ]
+    result = evaluate_local_retrieval(cases, corpus, top_k=2)
+    assert result["evaluated_queries"] == 1
+    assert result["unanswerable_queries"] == 1
+    assert result["false_positive_rate_on_unanswerable"] == 0.0
+    assert result["correct_abstention_rate"] == 1.0
 
 
 def test_local_retrieval_evaluation_rejects_empty_labels():
