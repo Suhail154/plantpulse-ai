@@ -949,3 +949,63 @@ The tests use an isolated SQLite database and the same authenticated WebSocket r
 
 **Not yet covered by an end-to-end hardware test:** a live Mosquitto broker, real edge publisher, API database, WebSocket client and browser running together. Production load, long-disconnect replay, proxy upgrade behavior and multi-factory concurrency still require integration/staging validation.
 
+## M6.13 — Synthetic factory telemetry simulator
+
+PlantPulse includes an opt-in simulator for demonstrating the full MQTT ingestion path without connecting physical equipment. It emits **synthetic, not measured, industrial data** for configured motor/pump sensors and signs each event with the sensor's provisioned Ed25519 device key.
+
+### What it simulates
+
+- `normal`: readings fluctuate around each configured baseline.
+- `degradation`: readings gradually drift upward at each sensor's configured rate.
+- `spikes`: occasional abnormal positive spikes are injected.
+
+The sample configuration includes motor temperature, motor vibration, and pump pressure. The values and units are illustrative only; tune them for a controlled demonstration and do not treat them as engineering limits or failure thresholds.
+
+### Prepare the demo
+
+1. Start the development stack and register a factory admin:
+   `docker compose up --build -d`
+2. Sign in at `http://localhost:5173`. Create one motor and one pump, then register sensors using the exact sensor codes and units in `backend/edge/simulator_config.example.json` (or edit the config to match your own registered sensors).
+3. As factory admin, provision one device credential per sensor using `POST /api/v1/devices` with that sensor's UUID.
+4. The provisioning response returns a one-time broker password and Ed25519 private key. Save each private key into a protected local file, and copy the matching username/password and key file path into the local simulator config. **Never commit this config or private keys.**
+5. Create the local demo directory and copy the example:
+   `mkdir -p secrets/simulator`
+   `cp backend/edge/simulator_config.example.json secrets/simulator/config.json`
+   Edit `secrets/simulator/config.json` so its key paths point inside `/run/plantpulse-simulator/` in the container (for example, `/run/plantpulse-simulator/SIM-MOTOR-01-TEMP-private.pem`). Place the corresponding private key files in `secrets/simulator/`.
+
+### Run a scenario
+
+Start the ingestion worker if it is not already running:
+
+```bash
+docker compose up -d telemetry-ingestor
+```
+
+Run a five-minute normal operating simulation:
+
+```bash
+docker compose --profile demo run --rm factory-simulator --scenario normal --duration-seconds 300 --interval-seconds 2
+```
+
+Run gradual degradation:
+
+```bash
+docker compose --profile demo run --rm factory-simulator --scenario degradation --duration-seconds 600 --interval-seconds 2
+```
+
+Run occasional abnormal spikes:
+
+```bash
+docker compose --profile demo run --rm factory-simulator --scenario spikes --duration-seconds 300 --interval-seconds 2
+```
+
+After publishing, open the Equipment Health and Live Monitoring pages. Run anomaly analysis for the equipment to create baseline anomaly events, then review them and use the existing human-approved triage workflow. The detector requires a history window before it can flag unusual values, so allow readings to accumulate first.
+
+### Simulator safety and limitations
+
+- Simulator events are signed and published at QoS 1 to the same MQTT topics as edge devices. The normal ingestion worker verifies device identity/signature and persists accepted readings.
+- The default development broker is anonymous and unencrypted; signing still occurs at the application payload layer. Use the secure MQTT profile and factory-approved certificates/ACLs for a secured broker demonstration.
+- The simulator uses synthetic distributions and simplified upward drift/spikes. It does not reproduce motor physics, load changes, sensor calibration, environmental conditions, or OEM alarm thresholds.
+- The simulator does not generate confirmed failures or automatically stop equipment. Anomaly detections remain screening signals; a qualified person must review maintenance actions.
+- This is a repeatable product demonstration aid, not model validation, commissioning, or evidence of predictive accuracy.
+
