@@ -12,7 +12,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from app.config import settings
 from app.database import SessionLocal
-from app.models import Sensor, SensorReading
+from app.models import Equipment, Sensor, SensorReading
 
 logging.basicConfig(
     level=logging.INFO,
@@ -54,13 +54,19 @@ def persist_message(topic: str, payload: dict, source: str = "mqtt") -> bool:
         raise ValueError("value must be finite")
 
     with SessionLocal() as db:
-        sensor = db.scalar(select(Sensor).where(Sensor.sensor_code == sensor_code))
-        if sensor is None:
+        sensor_record = db.execute(
+            select(Sensor, Equipment.factory_id)
+            .join(Equipment, Sensor.equipment_id == Equipment.id)
+            .where(Sensor.sensor_code == sensor_code)
+        ).one_or_none()
+        if sensor_record is None:
             raise ValueError(f"unknown sensor_code: {sensor_code}")
+        sensor, factory_id = sensor_record
         if unit != sensor.unit:
             raise ValueError(f"unit mismatch: expected {sensor.unit}, received {unit}")
 
         row = {
+            "factory_id": factory_id,
             "event_id": event_id.strip(),
             "sensor_id": sensor.id,
             "recorded_at": recorded_at,
@@ -71,7 +77,7 @@ def persist_message(topic: str, payload: dict, source: str = "mqtt") -> bool:
         dialect = db.bind.dialect.name
         if dialect == "postgresql":
             statement = pg_insert(SensorReading).values(**row).on_conflict_do_nothing(
-                index_elements=["event_id"]
+                index_elements=["factory_id", "event_id"]
             )
         elif dialect == "sqlite":
             statement = sqlite_insert(SensorReading).values(**row).on_conflict_do_nothing(
