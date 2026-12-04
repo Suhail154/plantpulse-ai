@@ -33,6 +33,14 @@ def client():
 
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:
+        registered = test_client.post("/api/v1/auth/register", json={
+            "factory_name": "Test Factory",
+            "full_name": "Test Admin",
+            "email": "admin@testfactory.example",
+            "password": "Strong-Test-Password-123!",
+        })
+        assert registered.status_code == 201
+        test_client.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
         yield test_client
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=engine)
@@ -281,3 +289,71 @@ def test_document_version_upload_rejects_missing_document(client):
         files={"file": ("manual.txt", io.BytesIO(b"new manual"), "text/plain")},
     )
     assert response.status_code == 404
+
+
+def test_knowledge_endpoints_require_authentication(client):
+    client.headers.pop("Authorization", None)
+    response = client.get("/api/v1/knowledge/documents")
+    assert response.status_code == 401
+
+
+def test_factory_documents_are_isolated(client, monkeypatch):
+    monkeypatch.setattr(knowledge, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
+    content = b"Factory A confidential motor maintenance procedure."
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("private.txt", io.BytesIO(content), "text/plain")},
+    )
+    assert uploaded.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+    job_id = uploaded.json()["job_id"]
+    document_id = client.get(f"/api/v1/knowledge/ingestion-jobs/{job_id}").json()["document_id"]
+
+    other = TestClient(app)
+    second_factory = other.post("/api/v1/auth/register", json={
+        "factory_name": "Other Factory",
+        "full_name": "Other Admin",
+        "email": "admin@otherfactory.example",
+        "password": "Another-Strong-Password-123!",
+    })
+    assert second_factory.status_code == 201
+    other.headers["Authorization"] = "Bearer " + second_factory.json()["access_token"]
+    assert other.get("/api/v1/knowledge/documents").json() == []
+    assert other.get(f"/api/v1/knowledge/documents/{document_id}/versions").status_code == 404
+    assert other.get(f"/api/v1/knowledge/ingestion-jobs/{job_id}").status_code == 404
+    other.close()
+
+
+def test_factory_admin_can_create_limited_role_user(client):
+    created = client.post("/api/v1/auth/users", json={
+        "full_name": "Maintenance Engineer",
+        "email": "engineer@testfactory.example",
+        "password": "Engineer-Strong-Password-123!",
+        "role": "maintenance_engineer",
+    })
+    assert created.status_code == 201
+    assert created.json()["role"] == "maintenance_engineer"
+    assert created.json()["factory_id"] == client.get("/api/v1/auth/me").json()["factory_id"]
+
+
+def test_technician_cannot_upload_knowledge_documents(client):
+    created = client.post("/api/v1/auth/users", json={
+        "full_name": "Technician",
+        "email": "technician@testfactory.example",
+        "password": "Technician-Strong-Password-123!",
+        "role": "technician",
+    })
+    assert created.status_code == 201
+    login = client.post("/api/v1/auth/token", data={
+        "username": "technician@testfactory.example",
+        "password": "Technician-Strong-Password-123!",
+    })
+    assert login.status_code == 200
+    original = client.headers["Authorization"]
+    client.headers["Authorization"] = "Bearer " + login.json()["access_token"]
+    denied = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("manual.txt", io.BytesIO(b"Maintenance content"), "text/plain")},
+    )
+    assert denied.status_code == 403
+    client.headers["Authorization"] = original
