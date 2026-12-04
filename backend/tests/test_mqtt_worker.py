@@ -1,14 +1,19 @@
 from datetime import datetime, timezone
+import base64
 import uuid
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from app.database import Base
 from app.models import DeviceCredential, Equipment, EquipmentType, Factory, Sensor
 from app import mqtt_worker
+
+TEST_PRIVATE_KEYS = {}
 
 
 @pytest.fixture()
@@ -40,11 +45,18 @@ def mqtt_db(monkeypatch):
         )
         db.add(sensor)
         db.flush()
+        private_key = Ed25519PrivateKey.generate()
+        TEST_PRIVATE_KEYS[sensor.sensor_code] = private_key
+        public_pem = private_key.public_key().public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        ).decode("ascii")
         db.add(DeviceCredential(
             factory_id=factory.id,
             sensor_id=sensor.id,
             device_code=sensor.sensor_code,
             password_hash="test-hash",
+            public_key_pem=public_pem,
         ))
         db.commit()
         sensor_id = sensor.id
@@ -56,12 +68,7 @@ def mqtt_db(monkeypatch):
 
 
 def test_mqtt_payload_persists_and_duplicate_is_ignored(mqtt_db):
-    payload = {
-        "event_id": "mqtt-event-001",
-        "timestamp": "2026-12-04T10:00:00Z",
-        "value": 64.2,
-        "unit": "degC",
-    }
+    payload = signed_payload("MQTT-MTR-TEMP", "mqtt-event-001")
     topic = "plantpulse/v1/MQTT-MTR-TEMP/telemetry"
 
     assert mqtt_worker.persist_message(topic, payload) is True
@@ -69,40 +76,25 @@ def test_mqtt_payload_persists_and_duplicate_is_ignored(mqtt_db):
 
 
 def test_mqtt_rejects_unknown_sensor_and_wrong_unit(mqtt_db):
-    payload = {
-        "event_id": "mqtt-event-002",
-        "timestamp": "2026-12-04T10:00:00Z",
-        "value": 64.2,
-        "unit": "F",
-    }
+    payload = signed_payload("MQTT-MTR-TEMP", "mqtt-event-002", unit="F")
     with pytest.raises(ValueError, match="unit mismatch"):
         mqtt_worker.persist_message("plantpulse/v1/MQTT-MTR-TEMP/telemetry", payload)
 
     with pytest.raises(ValueError, match="unknown or unprovisioned device"):
         mqtt_worker.persist_message(
             "plantpulse/v1/NOT-REGISTERED/telemetry",
-            {**payload, "unit": "degC"},
+            signed_payload("NOT-REGISTERED", "mqtt-event-002", unit="degC"),
         )
 
 
 def test_mqtt_rejects_naive_timestamp(mqtt_db):
-    payload = {
-        "event_id": "mqtt-event-003",
-        "timestamp": "2026-12-04T10:00:00",
-        "value": 64.2,
-        "unit": "degC",
-    }
+    payload = signed_payload("MQTT-MTR-TEMP", "mqtt-event-003", timestamp="2026-12-04T10:00:00")
     with pytest.raises(ValueError, match="timezone"):
         mqtt_worker.persist_message("plantpulse/v1/MQTT-MTR-TEMP/telemetry", payload)
 
 
 def test_mqtt_rejects_invalid_topic_and_non_finite_value(mqtt_db):
-    payload = {
-        "event_id": "mqtt-event-004",
-        "timestamp": "2026-12-04T10:00:00Z",
-        "value": float("nan"),
-        "unit": "degC",
-    }
+    payload = signed_payload("MQTT-MTR-TEMP", "mqtt-event-004", value=float("nan"))
     with pytest.raises(ValueError, match="topic"):
         mqtt_worker.persist_message("other/topic", payload)
     with pytest.raises(ValueError, match="finite"):
@@ -145,24 +137,34 @@ def test_mqtt_rejects_unprovisioned_sensor(mqtt_db):
         device = db.query(DeviceCredential).filter_by(device_code="MQTT-MTR-TEMP").one()
         device.is_active = False
         db.commit()
-    payload = {
-        "event_id": "mqtt-revoked-event",
-        "timestamp": "2026-12-04T10:00:00Z",
-        "value": 64.2,
-        "unit": "degC",
-    }
+    payload = signed_payload("MQTT-MTR-TEMP", "mqtt-revoked-event")
     with pytest.raises(ValueError, match="unprovisioned device"):
         mqtt_worker.persist_message("plantpulse/v1/MQTT-MTR-TEMP/telemetry", payload)
 
 
 def test_mqtt_updates_device_last_seen(mqtt_db):
-    payload = {
-        "event_id": "mqtt-last-seen-event",
-        "timestamp": "2026-12-04T10:00:00Z",
-        "value": 64.2,
-        "unit": "degC",
-    }
+    payload = signed_payload("MQTT-MTR-TEMP", "mqtt-last-seen-event")
     assert mqtt_worker.persist_message("plantpulse/v1/MQTT-MTR-TEMP/telemetry", payload) is True
     with mqtt_worker.SessionLocal() as db:
         device = db.query(DeviceCredential).filter_by(device_code="MQTT-MTR-TEMP").one()
         assert device.last_seen_at is not None
+
+
+
+def signed_payload(sensor_code, event_id, timestamp="2026-12-04T10:00:00Z", value=64.2, unit="degC"):
+    private_key = TEST_PRIVATE_KEYS[sensor_code]
+    payload = {"event_id": event_id, "timestamp": timestamp, "value": value, "unit": unit}
+    signature = private_key.sign(mqtt_worker.canonical_telemetry_bytes(sensor_code, payload))
+    return {**payload, "signature": base64.b64encode(signature).decode("ascii")}
+
+
+def test_mqtt_rejects_missing_and_tampered_signatures(mqtt_db):
+    payload = signed_payload("MQTT-MTR-TEMP", "mqtt-signed-event")
+    topic = "plantpulse/v1/MQTT-MTR-TEMP/telemetry"
+    assert mqtt_worker.persist_message(topic, payload) is True
+    tampered = {**payload, "value": 99.9}
+    with pytest.raises(ValueError, match="invalid device signature"):
+        mqtt_worker.persist_message(topic, tampered)
+    unsigned = {key: value for key, value in payload.items() if key != "signature"}
+    with pytest.raises(ValueError, match="signature is required"):
+        mqtt_worker.persist_message(topic, unsigned)
