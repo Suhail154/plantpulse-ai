@@ -15,6 +15,12 @@ from app.models import EmailOutbox, Notification, User, WorkOrder
 logger = logging.getLogger("plantpulse.sla_worker")
 
 
+def _utc(value):
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def process_sla_breaches(db) -> int:
     now = datetime.now(timezone.utc)
     orders = db.scalars(select(WorkOrder).where(
@@ -30,10 +36,10 @@ def process_sla_breaches(db) -> int:
             User.id.in_(recipient_ids), User.factory_id == order.factory_id, User.is_active.is_(True)
         )).all()
         breaches = []
-        if order.first_response_at is None and order.sla_response_due_at and order.sla_response_due_at <= now:
+        if order.first_response_at is None and order.sla_response_due_at and _utc(order.sla_response_due_at) <= now:
             breaches.append(("work_order.sla_response_breached", "Response SLA breached",
                              f"{order.title} has not received a first response within its SLA."))
-        if order.sla_resolution_due_at and order.sla_resolution_due_at <= now:
+        if order.sla_resolution_due_at and _utc(order.sla_resolution_due_at) <= now:
             breaches.append(("work_order.sla_resolution_breached", "Resolution SLA breached",
                              f"{order.title} has passed its resolution target and remains {order.status.replace('_', ' ')}."))
         for recipient in recipients:
