@@ -5,6 +5,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     app_name: str = "PlantPulse AI"
+    jwt_secret_key: str = "development-only-change-this-secret-before-deploying"
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60
     app_env: str = "development"
     api_v1_prefix: str = "/api/v1"
     database_url: str = "postgresql+psycopg://plantpulse:plantpulse_dev_password@localhost:5432/plantpulse"
