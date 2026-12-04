@@ -117,7 +117,8 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         raise unauthorized
     user = db.get(User, user_id)
-    if not user or not user.is_active or user.factory_id != factory_id:
+    factory = db.get(Factory, factory_id)
+    if not user or not user.is_active or user.factory_id != factory_id or not factory or not factory.is_active:
         raise unauthorized
     return user
 
