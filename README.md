@@ -4,9 +4,9 @@ Industrial monitoring and predictive maintenance for electric motors and pumps.
 
 **Detect problems early. Understand failures. Reduce downtime.**
 
-## Current milestone: M2.2 — Secure live telemetry and edge buffering
+## Current milestone: M2.3 — Read-only OPC UA gateway
 
-PlantPulse accepts CSV telemetry and live MQTT readings. The MQTT worker validates messages and stores them in PostgreSQL using event-ID deduplication. M2.2 adds an optional TLS/authenticated broker profile and a durable SQLite queue on the edge publisher.
+PlantPulse accepts CSV telemetry, MQTT messages, and read-only OPC UA node values. MQTT and OPC UA readings share validation and event-ID deduplication before storage in PostgreSQL. M2.2 adds secure MQTT deployment and edge buffering; M2.3 adds configurable OPC UA polling and gateway connectivity status.
 
 ## Run locally (development)
 
@@ -167,6 +167,70 @@ Security checklist before any real factory connection:
 - Set disk quotas/alerts and test edge recovery after power loss and WAN outages.
 - Coordinate certificate lifecycle, firewall rules, retention, incident response, and monitoring with OT/security teams.
 
+## OPC UA gateway (read-only)
+
+The optional OPC UA gateway polls configured node IDs and sends numeric values into the existing telemetry pipeline with source `opcua`. It uses OPC UA read operations only: there are no node writes, method calls, PLC commands, or machine-control actions in this gateway.
+
+### Configure
+
+1. Register the motor/pump and its PlantPulse sensors through the API.
+2. Obtain the OPC UA endpoint URL, node IDs, namespace indexes, units, and access credentials from the equipment/vendor or plant OT team.
+3. Set the following in your private `.env` file. The node's unit must exactly match the registered PlantPulse sensor unit.
+
+Example configuration for a test server:
+
+```dotenv
+OPCUA_ENABLED=true
+OPCUA_ENDPOINT_URL=opc.tcp://host.docker.internal:4840/freeopcua/server/
+OPCUA_GATEWAY_ID=plant-gateway-01
+OPCUA_NODES_JSON='[{"node_id":"ns=2;s=Motor01.Temperature","sensor_code":"MTR-001-TEMP","unit":"degC"},{"node_id":"ns=2;s=Motor01.Vibration","sensor_code":"MTR-001-VIB","unit":"mm/s"}]'
+OPCUA_POLL_INTERVAL_SECONDS=5
+OPCUA_TIMEOUT_SECONDS=10
+OPCUA_USERNAME=
+OPCUA_PASSWORD=
+OPCUA_SECURITY_STRING=
+```
+
+The endpoint and node IDs above are illustrative only; they are not real equipment addresses. Replace them with the values supplied for your OPC UA server. For Docker Desktop, `host.docker.internal` can reach a server running on the host; on Linux or a factory gateway, configure the actual reachable hostname/IP and network route.
+
+### Start the gateway
+
+Start the normal stack and opt in to the OPC UA profile:
+
+```bash
+docker compose --profile opcua up --build
+```
+
+The gateway waits for the database and API (including database migrations) to become healthy. View its logs:
+
+```bash
+docker compose logs -f opcua-gateway
+```
+
+Check last-known gateway connectivity:
+
+```http
+GET /api/v1/gateways/status
+```
+
+The response includes gateway ID, endpoint, connected/degraded/disconnected status, last connection time, last successful read time, and the last reported error. This is last-known status, not a real-time guarantee; a stopped gateway's last database status may remain `connected` until another status update is written.
+
+### OPC UA security for factory use
+
+For a real plant, use an OT-approved security policy and message mode such as `Basic256Sha256,SignAndEncrypt`, trusted server certificates, unique client certificates/credentials, and least-privilege read-only OPC UA user permissions. Configure `OPCUA_SECURITY_STRING` using the asyncua security-string format and provision certificate/private-key files through a protected secret mount; do not commit keys or passwords. Username/password alone does not encrypt OPC UA traffic.
+
+The gateway refuses to start with `APP_ENV=production` unless `OPCUA_SECURITY_STRING` is configured. Confirm the server certificate trust chain, certificate expiry/rotation, endpoint hostname, firewall rules, node permissions, and polling rate with the OT/security team. Do not lower server security policy to make a connection succeed.
+
+### Data handling and current limitations
+
+- Only finite numeric node values with good OPC UA status are accepted.
+- Source timestamp is preferred; server timestamp is used as fallback.
+- Event IDs are deterministic for the gateway, node, timestamp, and value, so repeated polling of an unchanged source sample is deduplicated.
+- The sensor must already exist in PlantPulse and its configured unit must match the mapping.
+- Bad, non-numeric, or unmapped node values are logged and skipped; successful nodes continue polling.
+- Unit tests cover mapping validation, numeric/timestamp checks, and read-only polling behavior. A live OPC UA server + PostgreSQL end-to-end test and vendor-specific commissioning remain required.
+- This gateway is a polling collector, not a complete OPC UA subscription/alarm/history implementation. Sampling rate, deadband, server limits, and data quality must be validated with the plant.
+
 ## CSV telemetry remains supported
 
 Required CSV columns:
@@ -202,7 +266,7 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - The default development broker allows anonymous access on unencrypted port 1883. Never use it on a production factory network.
 - Secure Compose is a deployment template; certificate issuance, secret provisioning, firewall configuration, and security review remain deployment responsibilities.
 - Edge buffering is at-least-once delivery. The stable event ID and database uniqueness constraint make duplicate delivery safe; it is not an end-to-end exactly-once guarantee.
-- No live physical sensor, OPC-UA device, or PLC has been connected or validated.
+- No live physical sensor, OPC-UA server, or PLC has been connected or validated; node IDs and endpoint examples are placeholders.
 - Synthetic examples are for pipeline testing only and are not real industrial measurements or model-training data.
 - PlantPulse is monitoring and decision support only. It does not write to PLCs or control machinery.
 
@@ -213,7 +277,7 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M1.3 — Alembic baseline, idempotent writes, and automated API tests added
 - [x] M2.1 — MQTT broker, QoS 1 ingestion worker, and edge publisher example
 - [x] M2.2 — TLS/authentication configuration, per-device ACL template, durable edge spool, and spool tests
-- [ ] M2.3 — OPC-UA read-only gateway and connectivity monitoring
+- [x] M2.3 — OPC-UA read-only polling gateway and connectivity status API (live server commissioning pending)
 - [ ] M3 — Baseline anomaly detection for motors and pumps
 - [ ] M4 — Maintenance knowledge base and cited RAG assistant
 - [ ] M5 — Work orders, analytics, and cloud + factory deployment
