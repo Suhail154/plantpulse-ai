@@ -146,7 +146,7 @@ def test_anomaly_triage_requires_review_and_creates_only_one_work_order(client):
         value = 50.0 if index < 24 else 95.0
         rows.append(f"triage-{index},TRIAGE-TEMP,{timestamp},{value},degC")
     upload = client.post("/api/v1/telemetry/upload-csv",
-        files={"file": ("triage.csv", io.BytesIO(("\\n".join(rows)+"\\n").encode()), "text/csv")})
+        files={"file": ("triage.csv", io.BytesIO(("\n".join(rows)+"\n").encode()), "text/csv")})
     assert upload.status_code == 200
     analysis = client.post(
         f"/api/v1/equipment/{equipment_id}/anomalies/analyze",
@@ -198,7 +198,7 @@ def test_anomaly_triage_is_factory_scoped_and_dismissal_blocks_approval(client):
         value = 50.0 if index < 24 else 95.0
         rows.append(f"triage-iso-{index},TRIAGE-ISO-TEMP,{timestamp},{value},degC")
     upload = client.post("/api/v1/telemetry/upload-csv",
-        files={"file": ("triage-iso.csv", io.BytesIO(("\\n".join(rows)+"\\n").encode()), "text/csv")})
+        files={"file": ("triage-iso.csv", io.BytesIO(("\n".join(rows)+"\n").encode()), "text/csv")})
     assert upload.status_code == 200
     client.post(f"/api/v1/equipment/{equipment_id}/anomalies/analyze",
         params={"minimum_baseline_points": 20, "baseline_window": 50})
