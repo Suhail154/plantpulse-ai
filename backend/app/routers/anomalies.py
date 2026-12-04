@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.anomaly_detection import detect_sequential_anomalies
 from app.database import get_db
+from app.audit import record_audit
 from app.models import AnomalyEvent, Equipment, Sensor, SensorReading, User
 from app.routers.auth import get_current_user, require_knowledge_editor
 
@@ -88,8 +89,10 @@ def analyze_equipment(
         else:
             raise HTTPException(status_code=500, detail="Anomaly detection is not supported by this database dialect.")
         result = db.execute(statement)
-        db.commit()
         created = result.rowcount or 0
+
+    record_audit(db, factory_id=user.factory_id, actor_user_id=user.id, action="anomaly.analysis_run", resource_type="equipment", resource_id=str(equipment_id), details={"readings_examined": len(readings), "sensors_examined": sensors_examined, "new_anomalies": created, "lookback_days": lookback_days})
+    db.commit()
 
     return {
         "equipment_id": str(equipment_id),
@@ -149,5 +152,6 @@ def acknowledge_anomaly(anomaly_id: uuid.UUID, user: User = Depends(require_know
     if event is None:
         raise HTTPException(status_code=404, detail="Anomaly not found.")
     event.status = "acknowledged"
+    record_audit(db, factory_id=user.factory_id, actor_user_id=user.id, action="anomaly.acknowledged", resource_type="anomaly", resource_id=str(event.id), details={"status": event.status})
     db.commit()
     return {"id": str(event.id), "status": event.status}
