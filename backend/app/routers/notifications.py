@@ -1,12 +1,15 @@
+import re
 import uuid
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Notification, User
+from app.models import EmailOutbox, Notification, User, UserNotificationPreference
 from app.routers.auth import get_current_user
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -92,3 +95,70 @@ def mark_all_notifications_read(
         item.read_at = now
     db.commit()
     return {"updated": len(rows)}
+
+
+class NotificationPreferenceUpdate(BaseModel):
+    email_enabled: bool = True
+    email_event_types: list[str] = Field(default_factory=list, max_length=50)
+    quiet_hours_start: str | None = None
+    quiet_hours_end: str | None = None
+    timezone_name: str = Field(default="UTC", max_length=64)
+
+
+def _validate_clock(value: str | None) -> None:
+    if value is not None and not re.fullmatch(r"(?:[01]\\d|2[0-3]):[0-5]\\d", value):
+        raise HTTPException(status_code=422, detail="Quiet-hour values must use HH:MM 24-hour time.")
+
+
+@router.get("/preferences")
+def get_notification_preferences(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    row = db.get(UserNotificationPreference, user.id)
+    if row is None:
+        return {"email_enabled": True, "email_event_types": [], "quiet_hours_start": None,
+                "quiet_hours_end": None, "timezone_name": "UTC"}
+    return {"email_enabled": row.email_enabled, "email_event_types": row.email_event_types,
+            "quiet_hours_start": row.quiet_hours_start, "quiet_hours_end": row.quiet_hours_end,
+            "timezone_name": row.timezone_name}
+
+
+@router.put("/preferences")
+def update_notification_preferences(payload: NotificationPreferenceUpdate,
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _validate_clock(payload.quiet_hours_start)
+    _validate_clock(payload.quiet_hours_end)
+    if bool(payload.quiet_hours_start) != bool(payload.quiet_hours_end):
+        raise HTTPException(status_code=422, detail="Set both quiet-hours start and end, or neither.")
+    try:
+        ZoneInfo(payload.timezone_name)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise HTTPException(status_code=422, detail="Unknown IANA timezone name.")
+    if any(not item or len(item) > 64 for item in payload.email_event_types):
+        raise HTTPException(status_code=422, detail="Event types must be non-empty strings of at most 64 characters.")
+    row = db.get(UserNotificationPreference, user.id)
+    if row is None:
+        row = UserNotificationPreference(user_id=user.id)
+        db.add(row)
+    row.email_enabled = payload.email_enabled
+    row.email_event_types = sorted(set(payload.email_event_types))
+    row.quiet_hours_start = payload.quiet_hours_start
+    row.quiet_hours_end = payload.quiet_hours_end
+    row.timezone_name = payload.timezone_name
+    db.commit()
+    return {"email_enabled": row.email_enabled, "email_event_types": row.email_event_types,
+            "quiet_hours_start": row.quiet_hours_start, "quiet_hours_end": row.quiet_hours_end,
+            "timezone_name": row.timezone_name}
+
+
+@router.get("/email-deliveries")
+def list_email_deliveries(limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0), user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)):
+    rows = db.scalars(select(EmailOutbox).where(
+        EmailOutbox.factory_id == user.factory_id,
+        EmailOutbox.recipient_user_id == user.id,
+    ).order_by(EmailOutbox.created_at.desc()).limit(limit).offset(offset)).all()
+    return {"items": [{
+        "id": str(row.id), "notification_id": str(row.notification_id) if row.notification_id else None,
+        "status": row.status, "attempts": row.attempts, "next_attempt_at": row.next_attempt_at,
+        "sent_at": row.sent_at, "last_error": row.last_error, "created_at": row.created_at,
+    } for row in rows]}
