@@ -928,3 +928,13 @@ The operations frontend now opens an authenticated WebSocket at `/api/v1/notific
 
 **Delivery and recovery limits:** this is a database-polled notification stream, not a broker event bus. It checks for new notifications every two seconds and sends periodic heartbeats. Reconnect recovery uses a timestamp cursor and is intended for short interruptions; the normal notifications REST endpoint remains the source of truth for full history and read state. This stream does not broadcast raw MQTT/OPC UA sensor readings, and it does not guarantee exactly-once browser delivery. Native browser notifications require the user to grant browser permission separately.
 
+### M6.11 — Near-live factory telemetry stream
+
+Added an authenticated WebSocket endpoint at `/api/v1/notifications/telemetry-stream`. After JWT validation, the stream checks that the user and factory remain active and queries only committed readings owned by that factory. Frames include equipment and sensor identifiers, measurement type, value, unit, source, device timestamp and ingestion timestamp.
+
+The frontend opens this stream for signed-in users. Incoming readings dispatch a local telemetry event, and the Equipment Health page refreshes its aggregate view shortly after telemetry arrives. The stream resumes with a timestamp plus reading-ID cursor, uses bounded batches, and reconnects with exponential backoff.
+
+**Architecture note:** this first version is database-backed near-live delivery, not a direct MQTT-to-browser pub/sub bus. MQTT and OPC UA workers continue to commit readings using the existing ingestion path; the WebSocket process polls those committed rows every two seconds. This preserves the database as the durable source of truth and avoids dropping readings when a browser is offline. It introduces polling load and up to roughly two seconds of delivery latency. A dedicated broker/event bus (for example Redis Streams or PostgreSQL LISTEN/NOTIFY with durable replay) is a future scaling improvement.
+
+The stream is read-only and factory-scoped. It does not issue commands to PLCs or equipment. Validate with a real broker, simulated sensor publisher, multiple factory accounts and a production WebSocket-capable reverse proxy before factory deployment.
+
