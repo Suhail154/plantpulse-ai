@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
+from app.audit import record_audit
 from app.models import KnowledgeChunk, KnowledgeDocument, KnowledgeIngestionJob, User
 from app.routers.auth import get_current_user, require_knowledge_editor
 from app.rag_service import (
@@ -81,6 +82,8 @@ async def upload_knowledge_document(
             status="queued",
         )
         db.add(job)
+    db.flush()
+    record_audit(db, factory_id=user.factory_id, actor_user_id=user.id, action="knowledge_document.ingestion_queued", resource_type="ingestion_job", resource_id=str(job.id), details={"filename": job.filename, "title": job.title, "sha256": digest})
     db.commit()
     db.refresh(job)
     return {"job_id": str(job.id), "document_id": None, "status": job.status, "duplicate": False}
@@ -206,6 +209,8 @@ async def upload_document_version(
         supersedes_document_id=current.id,
     )
     db.add(job)
+    db.flush()
+    record_audit(db, factory_id=user.factory_id, actor_user_id=user.id, action="knowledge_document.version_queued", resource_type="ingestion_job", resource_id=str(job.id), details={"supersedes_document_id": str(current.id), "filename": job.filename, "title": job.title, "sha256": digest})
     db.commit()
     db.refresh(job)
     return {"job_id": str(job.id), "document_id": None, "status": job.status, "duplicate": False}
@@ -216,6 +221,7 @@ def delete_knowledge_document(document_id: uuid.UUID, user: User = Depends(requi
     document = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.id == document_id, KnowledgeDocument.factory_id == user.factory_id))
     if document is None:
         raise HTTPException(status_code=404, detail="Knowledge document not found.")
+    record_audit(db, factory_id=user.factory_id, actor_user_id=user.id, action="knowledge_document.deleted", resource_type="knowledge_document", resource_id=str(document.id), details={"filename": document.filename, "title": document.title, "version_number": document.version_number})
     db.delete(document)
     db.commit()
     return None
