@@ -16,6 +16,7 @@ from app.routers.notifications import router as notifications_router
 from app.routers.parts_labor import router as parts_labor_router
 from app.routers.purchasing import router as purchasing_router
 from app.routers.factory_settings import router as factory_settings_router
+from app.routers.sla import router as sla_router
 
 if settings.app_env == "production" and (
     len(settings.jwt_secret_key) < 32
@@ -31,7 +32,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -54,3 +55,4 @@ app.include_router(notifications_router, prefix=settings.api_v1_prefix)
 app.include_router(parts_labor_router, prefix=settings.api_v1_prefix)
 app.include_router(purchasing_router, prefix=settings.api_v1_prefix)
 app.include_router(factory_settings_router, prefix=settings.api_v1_prefix)
+app.include_router(sla_router, prefix=settings.api_v1_prefix)
