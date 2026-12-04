@@ -1039,3 +1039,14 @@ A cost-conscious AWS Terraform blueprint is available in [infra/aws](infra/aws/R
 ### AWS worker deployment foundation (M7.2)
 
 The AWS Terraform blueprint now defines separate ECS Fargate services for MQTT telemetry ingestion, knowledge ingestion, preventive maintenance, overdue work orders, SLA checks and optional email delivery. Services default to zero tasks and read credentials from pre-created SSM SecureString parameters by ARN. The MQTT ingestor can load its trusted CA certificate PEM from a runtime secret. OPC UA remains at the factory edge; a VPN/private OT network path is a separate prerequisite. See [infra/aws/README.md](infra/aws/README.md). No AWS resources have been provisioned.
+
+
+## Offline retrieval evaluation (M7.6)
+
+Run the zero-cost local BM25 retrieval benchmark from the backend directory:
+
+```bash
+python scripts/evaluate_local_rag.py
+```
+
+The benchmark reports precision@3, recall@3, and mean reciprocal rank (MRR) against explicitly labelled **synthetic fixture passages** for motor and pump topics. The fixtures are for software testing only; they are not OEM instructions, actual plant data, or evidence of industrial diagnostic accuracy. Replace or extend them with reviewed, permission-cleared maintenance excerpts and independently labelled expected sources before using the metrics to compare retrieval changes. The benchmark does not evaluate answer correctness, equipment safety, anomaly detection, or failure prediction.
