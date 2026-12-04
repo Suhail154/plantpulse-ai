@@ -30,6 +30,14 @@ def client():
 
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:
+        registered = test_client.post("/api/v1/auth/register", json={
+            "factory_name": "API Test Factory",
+            "full_name": "API Test Admin",
+            "email": "api-admin@test.example",
+            "password": "Strong-API-Test-Password-123!",
+        })
+        assert registered.status_code == 201
+        test_client.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
         yield test_client
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=engine)
@@ -123,3 +131,28 @@ def test_readings_endpoint_validates_equipment_and_time_range(client):
         params={"start": "2026-12-05T00:00:00Z", "end": "2026-12-04T00:00:00Z"},
     )
     assert invalid_range.status_code == 400
+
+
+def test_equipment_and_telemetry_are_factory_isolated(client):
+    equipment_id = create_motor_and_sensor(client)
+    other = TestClient(app)
+    registered = other.post("/api/v1/auth/register", json={
+        "factory_name": "Second API Factory",
+        "full_name": "Second Admin",
+        "email": "second-api-admin@test.example",
+        "password": "Strong-Second-Password-123!",
+    })
+    assert registered.status_code == 201
+    other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
+    assert other.get("/api/v1/equipment").json() == []
+    assert other.get(f"/api/v1/equipment/{equipment_id}").status_code == 404
+    assert other.get(f"/api/v1/equipment/{equipment_id}/sensors").status_code == 404
+    other.close()
+
+
+def test_equipment_endpoints_require_authentication(client):
+    client.headers.pop("Authorization", None)
+    assert client.get("/api/v1/equipment").status_code == 401
+    assert client.post("/api/v1/equipment", json={
+        "equipment_code": "UNAUTH-MTR", "name": "Unauth", "equipment_type": "electric_motor"
+    }).status_code == 401
