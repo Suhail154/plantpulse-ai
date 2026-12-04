@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -129,8 +129,8 @@ def create_work_order(
         priority=payload.priority,
         status="assigned" if payload.assigned_to_user_id else "open",
         due_at=payload.due_at,
-        sla_response_due_at=created_time + __import__("datetime").timedelta(minutes=response_minutes),
-        sla_resolution_due_at=created_time + __import__("datetime").timedelta(minutes=resolution_minutes),
+        sla_response_due_at=created_time + timedelta(minutes=response_minutes),
+        sla_resolution_due_at=created_time + timedelta(minutes=resolution_minutes),
     )
     db.add(order)
     db.flush()
