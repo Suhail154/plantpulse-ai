@@ -19,6 +19,13 @@ export function EquipmentHealthPage({onOpenEquipment}:{onOpenEquipment:(id:strin
  const [data,setData]=useState<HealthResponse|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [autoRefresh,setAutoRefresh]=useState(true);const [freshness,setFreshness]=useState(300);
  async function load(silent=false){if(!silent)setBusy(true);setError("");try{setData(await api<HealthResponse>("/analytics/equipment-health?stale_after_seconds="+freshness));}catch(e){setError(e instanceof Error?e.message:"Unable to load equipment health.");}finally{if(!silent)setBusy(false);}}
  useEffect(()=>{void load();if(!autoRefresh)return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void load(true);},15000);return()=>window.clearInterval(timer);},[autoRefresh,freshness]);
+ useEffect(()=>{
+  let timer:number|undefined;
+  const onTelemetry=()=>{if(timer!==undefined)window.clearTimeout(timer);timer=window.setTimeout(()=>{if(document.visibilityState==="visible")void load(true);},800);};
+  window.addEventListener("plantpulse:telemetry",onTelemetry);
+  return()=>{window.removeEventListener("plantpulse:telemetry",onTelemetry);if(timer!==undefined)window.clearTimeout(timer);};
+ },[freshness]);
+
  const summary=data?.summary;
  return <section>
   <div className="flex flex-wrap justify-between items-end gap-3"><div><div className="text-[10px] tracking-[.2em] text-teal-300 mb-2">ASSET CONDITION OVERVIEW</div><h2 className="text-2xl font-extrabold">Equipment health</h2><p className="text-sm muted mt-1">A factory-wide view of sensor freshness, anomalies and maintenance workload.</p></div><div className="flex flex-wrap gap-2"><select className="field text-xs" value={freshness} onChange={e=>setFreshness(Number(e.target.value))}><option value={60}>Stale after 1 min</option><option value={300}>Stale after 5 min</option><option value={900}>Stale after 15 min</option><option value={3600}>Stale after 1 hour</option></select><button className="btn-ghost text-xs" onClick={()=>setAutoRefresh(v=>!v)}>{autoRefresh?"Auto-refresh on":"Auto-refresh off"}</button><button className="btn-ghost flex items-center gap-2" onClick={()=>void load()} disabled={busy}><RefreshCw size={15} className={busy?"animate-spin":""}/>{busy?"Refreshing…":"Refresh"}</button></div></div>
