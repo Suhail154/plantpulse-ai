@@ -98,7 +98,7 @@ Create a PostgreSQL custom-format backup:
 bash scripts/backup-postgres.sh
 ```
 
-The dump is written under `backups/` (ignored by Git). Copy it to encrypted, off-host storage with access controls and retention. The script backs up PostgreSQL only; also back up and protect MQTT persistence, the `plantpulse_prod_knowledge` named volume containing uploaded original manuals, TLS/CA material and deployment configuration separately.
+The dump is written under `backups/` (ignored by Git). Copy it to encrypted, off-host storage with access controls and retention. The script backs up PostgreSQL only; also back up and protect MQTT persistence, the `plantpulse_prod_knowledge` named volume containing uploaded original manuals, TLS/CA material and deployment configuration separately. Run `bash scripts/backup-knowledge-volume.sh` to create a separate tar archive and SHA-256 checksum for the mounted knowledge volume. The helper uses the running API container's volume mount read-only; it does not encrypt or upload the archive. Transfer it to approved encrypted off-host storage and test a restore procedure before go-live.
 
 Restore is destructive to the configured database and requires an explicit confirmation:
 
