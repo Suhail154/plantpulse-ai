@@ -6,21 +6,19 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.models import KnowledgeChunk, KnowledgeDocument
+from app.models import KnowledgeChunk, KnowledgeDocument, KnowledgeIngestionJob
 from app.rag_service import (
     answer_with_sources,
     content_hash,
     cosine_similarity,
     create_embeddings,
-    extract_text,
-    split_into_chunks,
     validate_answer_citations,
 )
 
 router = APIRouter(prefix="/knowledge", tags=["maintenance knowledge"])
 
 
-@router.post("/documents", status_code=201)
+@router.post("/documents", status_code=202)
 async def upload_knowledge_document(
     file: UploadFile = File(...),
     title: str | None = Form(default=None),
@@ -42,53 +40,62 @@ async def upload_knowledge_document(
     existing = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.content_sha256 == digest))
     if existing:
         return {
-            "id": str(existing.id),
-            "title": existing.title,
-            "chunks_created": db.scalar(
-                select(func.count(KnowledgeChunk.id)).where(
-                    KnowledgeChunk.document_id == existing.id
-                )
-            ),
+            "job_id": None,
+            "document_id": str(existing.id),
+            "status": "succeeded",
             "duplicate": True,
         }
 
-    try:
-        pages = extract_text(filename, file.content_type or "", raw)
-        chunks = split_into_chunks(pages)
-        if not chunks:
-            raise ValueError("No extractable text was found in the document.")
-        vectors = create_embeddings([chunk["content"] for chunk in chunks])
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Document processing failed: {type(exc).__name__}") from exc
-
-    document = KnowledgeDocument(
-        title=(title or filename)[:240],
-        filename=filename[:255],
-        content_sha256=digest,
-        content_type=file.content_type or "application/octet-stream",
-        equipment_type=equipment_type,
-        equipment_code=equipment_code,
+    existing_job = db.scalar(
+        select(KnowledgeIngestionJob)
+        .where(KnowledgeIngestionJob.content_sha256 == digest)
+        .order_by(KnowledgeIngestionJob.created_at.desc())
     )
-    db.add(document)
-    db.flush()
-    for index, (chunk, embedding) in enumerate(zip(chunks, vectors)):
-        db.add(KnowledgeChunk(
-            document_id=document.id,
-            chunk_index=index,
-            page_number=chunk["page_number"],
-            content=chunk["content"],
-            embedding=embedding,
-        ))
+    if existing_job and existing_job.status in {"queued", "processing", "succeeded"}:
+        return {
+            "job_id": str(existing_job.id),
+            "document_id": str(existing_job.document_id) if existing_job.document_id else None,
+            "status": existing_job.status,
+            "duplicate": True,
+        }
+
+    if existing_job and existing_job.status == "failed":
+        existing_job.status = "queued"
+        existing_job.attempts = 0
+        existing_job.last_error = None
+        existing_job.raw_content = raw
+        existing_job.finished_at = None
+        job = existing_job
+    else:
+        job = KnowledgeIngestionJob(
+            filename=filename[:255],
+            title=(title or filename)[:240],
+            content_type=file.content_type or "application/octet-stream",
+            content_sha256=digest,
+            equipment_type=equipment_type,
+            equipment_code=equipment_code,
+            raw_content=raw,
+            status="queued",
+        )
+        db.add(job)
     db.commit()
+    db.refresh(job)
+    return {"job_id": str(job.id), "document_id": None, "status": job.status, "duplicate": False}
+
+
+@router.get("/ingestion-jobs/{job_id}")
+def get_ingestion_job(job_id: uuid.UUID, db: Session = Depends(get_db)):
+    job = db.get(KnowledgeIngestionJob, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Ingestion job not found.")
     return {
-        "id": str(document.id),
-        "title": document.title,
-        "chunks_created": len(chunks),
-        "duplicate": False,
+        "job_id": str(job.id),
+        "status": job.status,
+        "attempts": job.attempts,
+        "document_id": str(job.document_id) if job.document_id else None,
+        "error": job.last_error,
+        "created_at": job.created_at,
+        "finished_at": job.finished_at,
     }
 
 
@@ -103,6 +110,9 @@ def list_knowledge_documents(db: Session = Depends(get_db)):
             "equipment_type": item.equipment_type,
             "equipment_code": item.equipment_code,
             "uploaded_at": item.uploaded_at,
+            "chunks_created": db.scalar(
+                select(func.count(KnowledgeChunk.id)).where(KnowledgeChunk.document_id == item.id)
+            ),
         }
         for item in documents
     ]
@@ -149,7 +159,6 @@ def ask_maintenance_question(
             | (KnowledgeDocument.equipment_type.is_(None))
         )
     if db.get_bind().dialect.name == "postgresql":
-        # pgvector performs top-K similarity search inside PostgreSQL and can use HNSW.
         distance = KnowledgeChunk.embedding.cosine_distance(query_vector)
         vector_rows = db.execute(
             statement.add_columns(distance.label("cosine_distance"))
@@ -163,7 +172,6 @@ def ask_maintenance_question(
             and (1.0 - distance_value) >= settings.rag_min_similarity
         ]
     else:
-        # SQLite is retained for fast isolated unit tests; production uses pgvector.
         candidates = db.execute(statement).all()
         ranked = []
         for chunk, document in candidates:
