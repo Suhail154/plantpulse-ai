@@ -1125,6 +1125,11 @@ The Knowledge Base now includes a factory-scoped governance overview with counts
 
 
 
+
+
+### Retention and controlled manual purge (M7.23)
+
+Permanent deletion is restricted to factory administrators and only applies to a **non-current** document version whose lifecycle state is `archived` or `superseded`. Current manuals and pending-review uploads cannot be purged through this endpoint. To retire a current manual, an administrator archives it and a replacement revision must finish ingestion first; the previous revision then becomes superseded and can be purged from its version history. The UI asks for confirmation and identifies the affected revision. Document chunks and the locally stored original are removed, while a factory audit event (`knowledge_document.purged`) retains the actor, document/version identifiers, filename, title, and content hash. The audit event does not retain the document contents. This is a basic controlled-purge safeguard, not a configurable legal retention schedule, immutable/WORM audit store, or backup-retention policy. Keep independent backups according to factory and legal requirements.
 ### Review accountability in version history (M7.22)
 
 Expanding a manual's version history now shows the reviewer identity (name, or email when a name is unavailable), review timestamp, lifecycle decision, and optional review note for each revision. The version-history API joins reviewer records only within the document's existing factory-scoped version series. If a reviewer account is later deleted, its foreign key is cleared and the UI labels the reviewer as a former user. Review actions also continue to create factory audit-log events. This is an accountability aid, not a substitute for a formal controlled-document system or independent verification of OEM authenticity and technical correctness.
