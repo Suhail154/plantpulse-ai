@@ -604,7 +604,8 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M5.3.2 — scheduled overdue-work-order notifications with database-enforced idempotency
 - [x] M5.4.1 — factory-scoped spare-parts inventory, stock adjustments, work-order parts consumption, labor entries, and cost summaries
 - [x] M5.4.2 — factory-scoped suppliers, draft/place/cancel purchase orders, partial receiving, and weighted-average inventory cost updates
-- [ ] M5.4.3 — stock reservations/replenishment alerts, currency settings, SLA tiers, and external delivery
+- [x] M5.4.3 — work-order stock reservations, reorder-point alerts, and factory currency settings
+- [ ] M5.4.4 — SLA tiers, external notification delivery, and inventory purchasing integrations
 
 ## Safety
 
@@ -659,3 +660,28 @@ This increment is not a full inventory system: supplier/purchase-order managemen
 Receiving is transactional and locks the purchase order, lines, and inventory rows on PostgreSQL. The part's current unit cost is recalculated using a weighted average of existing stock value and newly received stock value. Purchase-order quoted unit costs remain on their lines for audit. All purchasing records are factory-scoped and audited. Supplier management and purchase orders require a factory admin or maintenance engineer.
 
 This is a basic purchasing workflow, not an accounts-payable system: it does not send supplier emails, integrate with an ERP, match invoices, process payments, or manage tax/freight/foreign exchange.
+
+
+## M5.4.3 — Reservations, reorder alerts, and factory currency
+
+**Inventory availability and reservations**
+- Add `reorder_level` to each part when creating inventory. A value of zero disables the reorder threshold.
+- `GET /api/v1/parts` now reports on-hand, reserved, and available quantities plus whether the part is below its reorder point.
+- `POST /api/v1/work-orders/{work_order_id}/reservations` reserves available stock for an active work order without reducing physical on-hand stock.
+- `GET /api/v1/work-orders/{work_order_id}/reservations` lists reservations and remaining quantities.
+- `POST /api/v1/reservations/{reservation_id}/release` releases an active reservation.
+- Parts consumption can include `reservation_id`; consumption is limited to that reservation's remaining quantity and marks it fulfilled when fully used. Consumption without a reservation can use only unreserved stock.
+- Completing or cancelling a work order automatically releases its remaining active reservations. Stock adjustments cannot reduce on-hand quantity below already reserved quantities.
+
+**Reorder alerts**
+- `GET /api/v1/parts/reorder-alerts` lists parts whose available stock (on-hand minus active reservations) is at or below the configured reorder level.
+- When an inventory action crosses from above to at/below the threshold, active factory administrators and maintenance engineers receive an in-app `inventory.reorder_required` notification.
+- Alerts do not create purchase orders automatically. Review the list and create a purchase order when appropriate.
+
+**Factory currency**
+- `GET /api/v1/factory/settings/currency` reads the factory's currency code.
+- `PUT /api/v1/factory/settings/currency` updates it (factory administrator only), for example `{"currency_code":"INR"}`.
+- New factories default to INR; existing factories are backfilled to INR by migration 0020. Update this setting before entering financial data if the factory uses another currency.
+- Work-order cost summaries now include the configured currency code. Currency changes do not convert historical numeric amounts; keep financial records in one currency or perform an explicit accounting migration before changing currency.
+
+Reservations and stock deductions are transactional. PostgreSQL row locks serialize reservation/consumption operations on the same part; SQLite tests do not prove production concurrency behavior. Reorder notifications are transition-triggered; the reorder-alert endpoint remains the authoritative current list.
