@@ -1,6 +1,6 @@
 import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -11,6 +11,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from app.audit import record_audit
+from app.config import settings
 from app.database import get_db
 from app.models import DeviceCredential, Equipment, Sensor, User
 from app.routers.auth import require_factory_admin
@@ -53,6 +54,7 @@ def _device_response(device: DeviceCredential) -> dict:
         "revoked_at": device.revoked_at,
         "last_seen_at": device.last_seen_at,
         "has_signing_key": bool(device.public_key_pem),
+        "expires_at": device.expires_at,
     }
 
 
@@ -80,6 +82,7 @@ def provision_device(
         device_code=sensor.sensor_code,
         password_hash=password_hash.hash(secret),
         public_key_pem=public_key_pem,
+        expires_at=datetime.now(timezone.utc) + timedelta(days=settings.device_credential_ttl_days),
     )
     db.add(device)
     db.flush()
@@ -129,6 +132,7 @@ def rotate_device_secret(
     device.password_hash = password_hash.hash(secret)
     device.public_key_pem = public_key_pem
     device.rotated_at = datetime.now(timezone.utc)
+    device.expires_at = datetime.now(timezone.utc) + timedelta(days=settings.device_credential_ttl_days)
     device.is_active = True
     device.revoked_at = None
     record_audit(
