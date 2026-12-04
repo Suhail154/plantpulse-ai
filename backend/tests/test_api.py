@@ -1006,8 +1006,8 @@ def test_equipment_health_summary_reports_latest_telemetry_and_no_telemetry(clie
     from datetime import datetime, timezone
     timestamp = datetime.now(timezone.utc).isoformat()
     csv_content = (
-        "event_id,sensor_code,timestamp,value,unit\\n"
-        f"health-event-1,TEST-MTR-TEMP,{timestamp},63.5,degC\\n"
+        "event_id,sensor_code,timestamp,value,unit\n"
+        f"health-event-1,TEST-MTR-TEMP,{timestamp},63.5,degC\n"
     )
     uploaded = client.post("/api/v1/telemetry/upload-csv",
         files={"file": ("health.csv", io.BytesIO(csv_content.encode()), "text/csv")})
