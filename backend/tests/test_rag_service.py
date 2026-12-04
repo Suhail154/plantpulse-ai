@@ -358,3 +358,38 @@ def test_local_bm25_uses_manual_title_for_short_asset_questions():
     ]
     ranked = rank_local_chunks("bearing manual", rows, top_k=2)
     assert ranked[0][2] is bearing_manual
+
+
+def test_local_bm25_rejects_passage_matching_only_one_of_many_query_terms():
+    from types import SimpleNamespace
+    from app.rag_service import rank_local_chunks
+
+    doc = SimpleNamespace(title="Bearing guide")
+    rows = [(
+        SimpleNamespace(content="Bearing inspection procedure."),
+        doc,
+    )]
+    # One matching token out of six is insufficient evidence to surface a passage.
+    assert rank_local_chunks(
+        "bearing motor pump vibration temperature lubrication",
+        rows,
+        top_k=5,
+    ) == []
+
+
+def test_local_bm25_keeps_passage_with_sufficient_query_term_coverage():
+    from types import SimpleNamespace
+    from app.rag_service import rank_local_chunks
+
+    doc = SimpleNamespace(title="Motor bearing manual")
+    rows = [(
+        SimpleNamespace(content="Inspect motor bearing vibration and temperature."),
+        doc,
+    )]
+    ranked = rank_local_chunks(
+        "motor bearing vibration temperature lubrication schedule",
+        rows,
+        top_k=5,
+    )
+    assert len(ranked) == 1
+    assert ranked[0][2] is doc
