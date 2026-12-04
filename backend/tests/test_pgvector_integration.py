@@ -49,7 +49,7 @@ def test_postgres_pgvector_cosine_search_and_hnsw_index():
                 )
             ).scalars().all()
             assert len(indexes) == 1
-            assert "USING hnsw" in indexes[0].lower()
+            assert "using hnsw" in indexes[0].lower()
     finally:
         with Session(engine) as session:
             existing = session.query(KnowledgeDocument).filter_by(
