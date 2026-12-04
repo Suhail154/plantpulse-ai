@@ -10,6 +10,9 @@ depends_on = None
 
 
 def upgrade():
+    # The M1 baseline uses current model metadata and may already have created this table.
+    if sa.inspect(op.get_bind()).has_table("knowledge_ingestion_jobs"):
+        return
     op.create_table(
         "knowledge_ingestion_jobs",
         sa.Column("id", sa.Uuid(), nullable=False),
