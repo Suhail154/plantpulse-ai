@@ -103,7 +103,8 @@ def test_ask_returns_citations_from_retrieved_document(client, monkeypatch):
     assert body["grounded"] is True
     assert "[S1]" in body["answer"]
     assert body["citations"][0]["document_title"] == "bearing.txt"
-    assert body["citations"][0]["similarity"] == 1.0
+    assert body["citations"][0]["retrieval_score"] > 0
+    assert body["citations"][0]["score_type"] == "bm25"
 
 
 def test_ask_declines_when_no_relevant_document_exists(client, monkeypatch):
