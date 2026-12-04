@@ -1,11 +1,28 @@
 from datetime import datetime, timedelta, timezone
 import io
 
-from test_api import create_motor_and_sensor
 
 
 def test_anomaly_analysis_is_idempotent_and_alerts_can_be_acknowledged(client):
-    equipment_id = create_motor_and_sensor(client)
+    equipment_response = client.post(
+        "/api/v1/equipment",
+        json={
+            "equipment_code": "ANOMALY-MTR-01",
+            "name": "Anomaly test motor",
+            "equipment_type": "electric_motor",
+        },
+    )
+    assert equipment_response.status_code == 201
+    equipment_id = equipment_response.json()["id"]
+    sensor_response = client.post(
+        f"/api/v1/equipment/{equipment_id}/sensors",
+        json={
+            "sensor_code": "TEST-MTR-TEMP",
+            "measurement_type": "temperature",
+            "unit": "degC",
+        },
+    )
+    assert sensor_response.status_code == 201
     start = datetime.now(timezone.utc) - timedelta(minutes=30)
     rows = ["event_id,sensor_code,timestamp,value,unit"]
     for index in range(25):
