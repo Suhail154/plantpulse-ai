@@ -289,12 +289,15 @@ async def telemetry_stream(websocket: WebSocket):
         cursor_time = datetime.now(timezone.utc) - timedelta(seconds=30)
         cursor_id = uuid.UUID(int=0)
         supplied_cursor = auth.get("since")
+        supplied_id = auth.get("since_id")
         if supplied_cursor:
             try:
                 cursor_time = datetime.fromisoformat(str(supplied_cursor).replace("Z", "+00:00"))
                 if cursor_time.tzinfo is None:
                     raise ValueError("Timezone required")
                 cursor_time = cursor_time.astimezone(timezone.utc)
+                if supplied_id:
+                    cursor_id = uuid.UUID(str(supplied_id))
             except ValueError:
                 await websocket.close(code=4400, reason="Invalid event cursor")
                 return
