@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     opcua_enabled: bool = False
     opcua_endpoint_url: str | None = None
     opcua_gateway_id: str = "plant-gateway-01"
+    opcua_factory_id: str | None = None
     opcua_nodes_json: str = "[]"
     opcua_poll_interval_seconds: float = 5.0
     opcua_security_string: str | None = None
