@@ -5,6 +5,7 @@ on:
     paths:
       - "frontend/**"
       - ".github/workflows/frontend-build.yml"
+  workflow_dispatch:
   pull_request:
     paths:
       - "frontend/**"
