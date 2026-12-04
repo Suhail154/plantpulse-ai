@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     email_max_attempts: int = 5
     rag_ocr_enabled: bool = True
     rag_ocr_max_pages: int = 50
+    rag_ocr_min_text_chars: int = 40
     rag_ocr_dpi: int = 180
     rag_ocr_language: str = "eng"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
