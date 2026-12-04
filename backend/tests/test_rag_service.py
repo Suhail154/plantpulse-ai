@@ -427,3 +427,63 @@ def test_local_bm25_keeps_passage_with_sufficient_query_term_coverage():
     )
     assert len(ranked) == 1
     assert ranked[0][2] is doc
+
+
+
+def test_potential_source_conflicts_flags_different_values_for_shared_topic():
+    from app.rag_service import find_potential_source_conflicts
+
+    blocks = [
+        {
+            "citation": "S1",
+            "document_id": "manual-a",
+            "content": "Motor bearing operating temperature limit is 80 C.",
+        },
+        {
+            "citation": "S2",
+            "document_id": "manual-b",
+            "content": "Motor bearing operating temperature limit is 90 C.",
+        },
+    ]
+    conflicts = find_potential_source_conflicts(blocks)
+    assert len(conflicts) == 1
+    assert conflicts[0]["citations"] == ["S1", "S2"]
+    assert conflicts[0]["values"] == [80.0, 90.0]
+
+
+def test_potential_source_conflicts_ignores_same_document_and_unrelated_topics():
+    from app.rag_service import find_potential_source_conflicts
+
+    blocks = [
+        {"citation": "S1", "document_id": "manual-a", "content": "Motor bearing temperature limit is 80 C."},
+        {"citation": "S2", "document_id": "manual-a", "content": "Motor bearing temperature limit is 90 C."},
+        {"citation": "S3", "document_id": "manual-c", "content": "Pump discharge pressure limit is 90 C."},
+    ]
+    assert find_potential_source_conflicts(blocks) == []
+
+
+def test_local_answer_identifies_sources_and_warns_about_possible_discrepancy(monkeypatch):
+    from app.config import settings
+    from app.rag_service import answer_with_sources
+
+    monkeypatch.setattr(settings, "rag_provider", "local")
+    answer = answer_with_sources("motor bearing temperature", [
+        {
+            "citation": "S1",
+            "document_id": "manual-a",
+            "document_title": "Motor manual A",
+            "page_number": 4,
+            "content": "Motor bearing operating temperature limit is 80 C.",
+        },
+        {
+            "citation": "S2",
+            "document_id": "manual-b",
+            "document_title": "Motor manual B",
+            "page_number": 8,
+            "content": "Motor bearing operating temperature limit is 90 C.",
+        },
+    ])
+    assert "Motor manual A, page 4" in answer
+    assert "Potential source discrepancy detected" in answer
+    assert "false positive" in answer
+    assert "do not choose, combine, or average" in answer
