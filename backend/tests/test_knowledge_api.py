@@ -319,6 +319,13 @@ def test_factory_documents_are_isolated(client, monkeypatch):
     assert second_factory.status_code == 201
     other.headers["Authorization"] = "Bearer " + second_factory.json()["access_token"]
     assert other.get("/api/v1/knowledge/documents").json() == []
+    # Identical bytes in separate factories are separate tenant-owned documents.
+    other_upload = other.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("private.txt", io.BytesIO(content), "text/plain")},
+    )
+    assert other_upload.status_code == 202
+    assert other_upload.json()["duplicate"] is False
     assert other.get(f"/api/v1/knowledge/documents/{document_id}/versions").status_code == 404
     assert other.get(f"/api/v1/knowledge/ingestion-jobs/{job_id}").status_code == 404
     other.close()
