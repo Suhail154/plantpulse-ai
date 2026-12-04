@@ -739,3 +739,38 @@ Reservations and stock deductions are transactional. PostgreSQL row locks serial
 - Technicians can update checklist items only for work orders assigned to them; maintenance engineers and factory admins can update within their factory. Checklist completion is auditable and checklist items are snapshotted when the work order is generated.
 - The worker is included in Docker Compose as `preventive-maintenance-worker`.
 - Current limits: no OEM-specific default plans, parts auto-reservation, calendar UI, multi-step approval, service-hour estimation from sparse telemetry, or external CMMS integration. Runtime counters must be correctly configured and monotonic; factories should validate meter reset/rollover behavior before relying on runtime triggers.
+
+
+## M6 — React operations frontend (development)
+
+A React + TypeScript + Vite frontend is available in `frontend/`. It includes:
+- Factory admin sign-in and initial factory registration.
+- Operations overview with live API-backed asset, work-order, anomaly and downtime metrics.
+- Equipment register and equipment creation.
+- Work-order list and creation.
+- Maintenance knowledge document upload and grounded assistant Q&A.
+- In-app notifications and read/mark-all actions.
+- Responsive desktop/mobile navigation.
+
+### Run the complete development stack
+
+1. Copy `.env.example` to `.env` in the repository root and configure the required backend secrets.
+2. Start Docker Desktop, then run:
+
+```bash
+docker compose up --build
+```
+
+3. Open the frontend at http://localhost:5173.
+4. The API and Swagger UI are available at http://localhost:8000 and http://localhost:8000/docs.
+
+For standalone frontend development:
+
+```bash
+cd frontend
+cp .env.example .env
+npm install
+npm run dev
+```
+
+The frontend currently uses the development Vite server in Docker Compose. The activity chart is explicitly sample UI data; the headline metrics and tables are loaded from the API. Production deployment still needs a production frontend build/hosting configuration, TLS, configured CORS origins, and end-to-end browser testing. The dashboard does not imply live telemetry unless a real gateway/device is connected.
