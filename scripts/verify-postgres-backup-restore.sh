@@ -54,18 +54,13 @@ if ! docker exec "$CONTAINER" pg_dump -U "$USER" -d "$DB" -Fc -f /tmp/plantpulse
   docker logs "$CONTAINER" >&2 || true
   exit 1
 fi
-if ! docker cp "$CONTAINER:/tmp/plantpulse-restore-check.dump" "$DUMP"; then
-  echo "Could not copy the disposable dump to the runner." >&2
-  exit 1
-fi
+docker cp "$CONTAINER:/tmp/plantpulse-restore-check.dump" "$DUMP"
 test -s "$DUMP" || { echo "pg_dump produced an empty archive." >&2; exit 1; }
-if ! docker exec "$CONTAINER" pg_restore --list /tmp/plantpulse-restore-check.dump > "$TMP_DIR/archive-list.txt"; then
+
+# Validate the archive format, then rely on a real restore and data query
+# rather than parsing pg_restore's human-readable table-of-contents output.
+if ! docker exec "$CONTAINER" pg_restore --list /tmp/plantpulse-restore-check.dump >/dev/null; then
   echo "pg_restore could not inspect the custom-format archive." >&2
-  exit 1
-fi
-if ! grep -q "restore_probe" "$TMP_DIR/archive-list.txt"; then
-  echo "Archive is missing restore_probe table; pg_restore TOC follows:" >&2
-  cat "$TMP_DIR/archive-list.txt" >&2
   exit 1
 fi
 
