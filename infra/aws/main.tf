@@ -5,6 +5,73 @@ data "aws_availability_zones" "available" {
 locals {
   name = "${var.project_name}-${var.environment}"
   azs  = slice(data.aws_availability_zones.available.names, 0, 2)
+
+  worker_definitions = {
+    "telemetry-ingestor" = {
+      command = ["python", "-m", "app.mqtt_worker"]
+      environment = [
+        { name = "APP_ENV", value = "production" },
+        { name = "MQTT_HOST", value = var.mqtt_host },
+        { name = "MQTT_PORT", value = tostring(var.mqtt_port) },
+        { name = "MQTT_TLS_ENABLED", value = "true" },
+        { name = "MQTT_CLIENT_ID", value = "${local.name}-telemetry-ingestor" }
+      ]
+      secrets = [
+        { name = "MQTT_USERNAME", valueFrom = var.mqtt_username_parameter_arn },
+        { name = "MQTT_PASSWORD", valueFrom = var.mqtt_password_parameter_arn },
+        { name = "MQTT_TLS_CA_PEM", valueFrom = var.mqtt_ca_pem_parameter_arn }
+      ]
+    }
+    "knowledge-ingestion-worker" = {
+      command = ["python", "-m", "app.knowledge_ingestion"]
+      environment = [
+        { name = "APP_ENV", value = "production" },
+        { name = "RAG_WORKER_POLL_SECONDS", value = "2" }
+      ]
+      secrets = var.openai_api_key_parameter_arn == "" ? [] : [
+        { name = "OPENAI_API_KEY", valueFrom = var.openai_api_key_parameter_arn }
+      ]
+    }
+    "preventive-maintenance-worker" = {
+      command = ["python", "-m", "app.preventive_worker"]
+      environment = [{ name = "APP_ENV", value = "production" }]
+      secrets = []
+    }
+    "overdue-work-order-worker" = {
+      command = ["python", "-m", "app.overdue_worker"]
+      environment = [{ name = "APP_ENV", value = "production" }]
+      secrets = []
+    }
+    "sla-worker" = {
+      command = ["python", "-m", "app.sla_worker"]
+      environment = [{ name = "APP_ENV", value = "production" }]
+      secrets = []
+    }
+    "email-delivery-worker" = {
+      command = ["python", "-m", "app.email_worker"]
+      environment = [
+        { name = "APP_ENV", value = "production" },
+        { name = "EMAIL_DELIVERY_ENABLED", value = tostring(var.email_delivery_enabled) },
+        { name = "SMTP_HOST", value = var.smtp_host },
+        { name = "SMTP_PORT", value = tostring(var.smtp_port) },
+        { name = "SMTP_FROM_EMAIL", value = var.smtp_from_email },
+        { name = "SMTP_STARTTLS", value = "true" }
+      ]
+      secrets = concat(
+        var.smtp_username_parameter_arn == "" ? [] : [{ name = "SMTP_USERNAME", valueFrom = var.smtp_username_parameter_arn }],
+        var.smtp_password_parameter_arn == "" ? [] : [{ name = "SMTP_PASSWORD", valueFrom = var.smtp_password_parameter_arn }]
+      )
+    }
+  }
+
+  worker_secret_arns = compact([
+    var.mqtt_username_parameter_arn,
+    var.mqtt_password_parameter_arn,
+    var.mqtt_ca_pem_parameter_arn,
+    var.openai_api_key_parameter_arn,
+    var.smtp_username_parameter_arn,
+    var.smtp_password_parameter_arn
+  ])
 }
 
 resource "aws_vpc" "main" {
@@ -247,7 +314,10 @@ resource "aws_iam_role_policy" "read_parameters" {
     Statement = [{
       Effect   = "Allow"
       Action   = ["ssm:GetParameters"]
-      Resource = [aws_ssm_parameter.database_url.arn, aws_ssm_parameter.jwt_secret.arn]
+      Resource = concat(
+        [aws_ssm_parameter.database_url.arn, aws_ssm_parameter.jwt_secret.arn],
+        local.worker_secret_arns
+      )
     }]
   })
 }
@@ -367,10 +437,15 @@ resource "aws_ecs_task_definition" "api" {
       { name = "CORS_ORIGINS", value = "http://${aws_lb.main.dns_name}" },
       { name = "KNOWLEDGE_STORAGE_BACKEND", value = "local" }
     ]
-    secrets = [
-      { name = "DATABASE_URL", valueFrom = aws_ssm_parameter.database_url.arn },
-      { name = "JWT_SECRET_KEY", valueFrom = aws_ssm_parameter.jwt_secret.arn }
-    ]
+    secrets = concat(
+      [
+        { name = "DATABASE_URL", valueFrom = aws_ssm_parameter.database_url.arn },
+        { name = "JWT_SECRET_KEY", valueFrom = aws_ssm_parameter.jwt_secret.arn }
+      ],
+      var.openai_api_key_parameter_arn == "" ? [] : [
+        { name = "OPENAI_API_KEY", valueFrom = var.openai_api_key_parameter_arn }
+      ]
+    )
     logConfiguration = {
       logDriver = "awslogs"
       options = {
@@ -444,4 +519,61 @@ resource "aws_ecs_service" "frontend" {
     container_port   = 80
   }
   depends_on = [aws_lb_listener.http]
+}
+
+
+resource "aws_cloudwatch_log_group" "workers" {
+  for_each          = local.worker_definitions
+  name              = "/ecs/${local.name}/${each.key}"
+  retention_in_days = 14
+}
+
+resource "aws_ecs_task_definition" "workers" {
+  for_each                 = local.worker_definitions
+  family                   = "${local.name}-${each.key}"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = var.worker_cpu
+  memory                   = var.worker_memory
+  execution_role_arn       = aws_iam_role.execution.arn
+
+  container_definitions = jsonencode([{
+    name      = each.key
+    image     = "${aws_ecr_repository.api.repository_url}:${var.api_image_tag}"
+    essential = true
+    command   = each.value.command
+    environment = concat(
+      each.value.environment,
+      [{ name = "AWS_REGION", value = var.aws_region }]
+    )
+    secrets = concat(
+      [{ name = "DATABASE_URL", valueFrom = aws_ssm_parameter.database_url.arn }],
+      each.value.secrets
+    )
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.workers[each.key].name
+        awslogs-region        = var.aws_region
+        awslogs-stream-prefix = each.key
+      }
+    }
+  }])
+}
+
+resource "aws_ecs_service" "workers" {
+  for_each        = local.worker_definitions
+  name            = each.key
+  cluster         = aws_ecs_cluster.main.id
+  task_definition = aws_ecs_task_definition.workers[each.key].arn
+  desired_count   = lookup(var.worker_desired_counts, each.key, 0)
+  launch_type     = "FARGATE"
+
+  network_configuration {
+    subnets          = aws_subnet.public[*].id
+    security_groups  = [aws_security_group.tasks.id]
+    assign_public_ip = true
+  }
+
+  depends_on = [aws_iam_role_policy.read_parameters]
 }
