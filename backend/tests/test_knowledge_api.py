@@ -1081,6 +1081,51 @@ def test_equipment_maintenance_context_is_factory_scoped_and_read_only(client):
     assert hidden.status_code == 404
     other.close()
 
+
+def test_equipment_maintenance_context_combines_live_factory_records(client):
+    equipment = client.post("/api/v1/equipment", json={
+        "equipment_code": "CTX-LIVE-MTR-02",
+        "name": "Live context motor",
+        "equipment_type": "electric_motor",
+    })
+    assert equipment.status_code == 201
+    equipment_id = equipment.json()["id"]
+
+    sensor = client.post(
+        f"/api/v1/equipment/{equipment_id}/sensors",
+        json={"sensor_code": "CTX-LIVE-TEMP", "measurement_type": "temperature", "unit": "degC"},
+    )
+    assert sensor.status_code == 201
+
+    csv_content = (
+        "event_id,sensor_code,timestamp,value,unit\\n"
+        "ctx-live-event-1,CTX-LIVE-TEMP,2026-12-04T09:00:00Z,68.5,degC\\n"
+    )
+    upload = client.post(
+        "/api/v1/telemetry/upload-csv",
+        files={"file": ("context.csv", io.BytesIO(csv_content.encode()), "text/csv")},
+    )
+    assert upload.status_code == 200
+    assert upload.json()["accepted"] == 1
+
+    work_order = client.post("/api/v1/work-orders", json={
+        "equipment_id": equipment_id,
+        "title": "Review motor temperature trend",
+        "description": "Inspect the recent temperature reading.",
+        "priority": "high",
+    })
+    assert work_order.status_code == 201
+
+    response = client.get(f"/api/v1/knowledge/equipment/{equipment_id}/context")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["latest_readings"][0]["sensor_code"] == "CTX-LIVE-TEMP"
+    assert body["latest_readings"][0]["value"] == 68.5
+    assert body["recent_work_orders"][0]["title"] == "Review motor temperature trend"
+    assert body["recent_work_orders"][0]["priority"] == "high"
+    assert body["open_anomalies"] == []
+    assert body["approved_manuals"] == []
+
 def test_knowledge_governance_summary_reports_factory_document_lifecycle(client, monkeypatch):
     from app import knowledge_ingestion
     monkeypatch.setattr(knowledge_ingestion, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
