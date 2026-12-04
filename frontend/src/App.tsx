@@ -298,6 +298,7 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
  const [jobStatus,setJobStatus]=useState<Record<string,any>>({});
  const [versions,setVersions]=useState<Record<string,any[]>>({});
  const [expandedVersions,setExpandedVersions]=useState<string[]>([]);
+ const [revisionFiles,setRevisionFiles]=useState<Record<string,File|null>>({});
  async function load(){try{setDocs(await api<any[]>("/knowledge/documents"));}catch(e){setError(e instanceof Error?e.message:"Unable to load documents.");}}
  useEffect(()=>{load();api<Equipment[]>("/equipment").then(setEquipment).catch(()=>setEquipment([]));},[]);
  const selectedEquipment=equipment.find(item=>item.id===selectedEquipmentId);
@@ -351,6 +352,28 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
   }catch(e){setError(e instanceof Error?e.message:"Unable to load document versions.");}
   finally{setBusy(false);}
  }
+ async function uploadRevision(doc:any){
+  const revision=revisionFiles[doc.id];
+  if(!revision)return;
+  const extension=revision.name.split(".").pop()?.toLowerCase();
+  if(!["pdf","txt","md"].includes(extension||"")){setError("Choose a PDF, TXT, or Markdown revision.");return;}
+  if(revision.size===0){setError("The selected revision file is empty.");return;}
+  setBusy(true);setError("");setNotice("");
+  try{
+   const data=new FormData();data.append("file",revision);data.append("title",doc.title||"");
+   const result=await api<any>("/knowledge/documents/"+doc.id+"/versions",{method:"POST",body:data});
+   setRevisionFiles(current=>({...current,[doc.id]:null}));
+   if(result.job_id){
+    setPendingJobs(current=>current.includes(result.job_id)?current:[...current,result.job_id]);
+    setJobStatus(current=>({...current,[result.job_id]:{status:result.status,document_id:result.document_id}}));
+    setNotice("New revision accepted. The current manual remains available until processing finishes.");
+   }else{setNotice("Revision upload completed.");await load();}
+   const history=await api<any[]>("/knowledge/documents/"+doc.id+"/versions");
+   setVersions(current=>({...current,[doc.id]:history}));
+   setExpandedVersions(current=>current.includes(doc.id)?current:[...current,doc.id]);
+  }catch(e){setError(e instanceof Error?e.message:"Unable to upload document revision.");}
+  finally{setBusy(false);}
+ }
  async function download(doc:any){
   setBusy(true);setError("");
   try{
@@ -388,7 +411,7 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
      <div className="flex justify-end"><button className="btn-primary" disabled={!file||busy} onClick={upload}>Upload manual</button></div>
     </div>}
     {pendingJobs.length>0&&<div className="mt-4 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3"><div className="text-sm font-semibold">Documents processing</div><p className="text-xs muted mt-1">{pendingJobs.length} ingestion job(s) are still queued or running.</p><button className="btn-ghost text-xs mt-2" disabled={busy} onClick={checkJobs}>{busy?"Checking…":"Check processing status"}</button>{Object.entries(jobStatus).map(([id,status]:[string,any])=><div key={id} className="text-xs muted mt-2">{id.slice(0,8)} · {status.status}{status.attempts!==undefined?" · attempts "+status.attempts:""}{status.error?" · "+status.error:""}</div>)}</div>}
-    {docs.length===0?<Empty icon={<BookOpen/>} title="No manuals uploaded" text="Upload OEM manuals and maintenance procedures to build your factory knowledge base."/>:<div className="mt-5 space-y-3">{docs.map(d=><div key={d.id} className="flex flex-wrap items-center gap-3 border-b border-slate-800 pb-3"><div className="bg-sky-400/10 text-sky-300 p-2 rounded-lg"><BookOpen size={16}/></div><div className="min-w-0 flex-1"><div className="text-sm font-semibold truncate">{d.title}</div><div className="text-xs muted">{d.filename} · v{d.version_number} · {d.chunks_created} chunks</div><div className="text-[11px] text-slate-500 mt-1">{d.equipment_code||d.equipment_type||"Factory-wide"} · {fmt(d.uploaded_at)}</div></div><Status value={d.is_current?"active":"archived"}/><button className="btn-ghost text-xs" disabled={busy} onClick={()=>toggleVersions(d)}>{expandedVersions.includes(d.id)?"Hide versions":"Version history"}</button><button className="btn-ghost text-xs" disabled={busy} onClick={()=>download(d)}>Download</button>{canManage&&<button className="text-xs text-rose-300 px-2 py-1" disabled={busy} onClick={()=>remove(d)}>Delete</button>}{expandedVersions.includes(d.id)&&<div className="w-full ml-12 rounded-lg bg-[#0b1523] p-3 space-y-2">{(versions[d.id]||[]).map((v:any)=><div key={v.id} className="flex flex-wrap justify-between gap-2 text-xs"><span className="text-slate-300">v{v.version_number} · {v.filename} {v.is_current?"· Current":""}</span><span className="muted">{fmt(v.uploaded_at)}</span></div>)}</div>}</div>)}</div>}
+    {docs.length===0?<Empty icon={<BookOpen/>} title="No manuals uploaded" text="Upload OEM manuals and maintenance procedures to build your factory knowledge base."/>:<div className="mt-5 space-y-3">{docs.map(d=><div key={d.id} className="flex flex-wrap items-center gap-3 border-b border-slate-800 pb-3"><div className="bg-sky-400/10 text-sky-300 p-2 rounded-lg"><BookOpen size={16}/></div><div className="min-w-0 flex-1"><div className="text-sm font-semibold truncate">{d.title}</div><div className="text-xs muted">{d.filename} · v{d.version_number} · {d.chunks_created} chunks</div><div className="text-[11px] text-slate-500 mt-1">{d.equipment_code||d.equipment_type||"Factory-wide"} · {fmt(d.uploaded_at)}</div></div><Status value={d.is_current?"active":"archived"}/><button className="btn-ghost text-xs" disabled={busy} onClick={()=>toggleVersions(d)}>{expandedVersions.includes(d.id)?"Hide versions":"Version history"}</button>{canManage&&<><input type="file" accept=".pdf,.txt,.md" className="field max-w-[170px] text-[10px]" disabled={busy} onChange={e=>setRevisionFiles(current=>({...current,[d.id]:e.target.files?.[0]||null}))}/><button className="btn-ghost text-xs" disabled={busy||!revisionFiles[d.id]} onClick={()=>uploadRevision(d)}>Upload revision</button></>}<button className="btn-ghost text-xs" disabled={busy} onClick={()=>download(d)}>Download</button>{canManage&&<button className="text-xs text-rose-300 px-2 py-1" disabled={busy} onClick={()=>remove(d)}>Delete</button>}{expandedVersions.includes(d.id)&&<div className="w-full ml-12 rounded-lg bg-[#0b1523] p-3 space-y-2">{(versions[d.id]||[]).map((v:any)=><div key={v.id} className="flex flex-wrap justify-between gap-2 text-xs"><span className="text-slate-300">v{v.version_number} · {v.filename} {v.is_current?"· Current":""}</span><span className="muted">{fmt(v.uploaded_at)}</span></div>)}</div>}</div>)}</div>}
    </div>
    <div className="panel p-5">
     <h3 className="font-bold flex gap-2 items-center"><CircleHelp size={17} className="text-teal-300"/>Ask PlantPulse</h3>
