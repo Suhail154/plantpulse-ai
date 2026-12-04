@@ -60,7 +60,7 @@ async def upload_knowledge_document(
     digest = content_hash(raw)
     existing = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.content_sha256 == digest, KnowledgeDocument.factory_id == user.factory_id))
     if existing:
-        if existing.equipment_code != equipment_code or existing.equipment_type != equipment_type:
+        if (equipment_code and existing.equipment_code != equipment_code) or (equipment_type and existing.equipment_type != equipment_type):
             raise HTTPException(
                 status_code=409,
                 detail="This file already exists with a different equipment scope. Upload a distinct revision or use the existing document.",
@@ -78,8 +78,8 @@ async def upload_knowledge_document(
         .order_by(KnowledgeIngestionJob.created_at.desc())
     )
     if existing_job and (
-        existing_job.equipment_code != equipment_code
-        or existing_job.equipment_type != equipment_type
+        (equipment_code and existing_job.equipment_code != equipment_code)
+        or (equipment_type and existing_job.equipment_type != equipment_type)
     ):
         raise HTTPException(
             status_code=409,
