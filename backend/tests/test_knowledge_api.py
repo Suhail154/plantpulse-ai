@@ -170,3 +170,39 @@ def test_delete_document_removes_its_chunks(client, monkeypatch):
     )
     assert response.status_code == 200
     assert response.json()["grounded"] is False
+
+
+
+def test_ingestion_job_retries_and_reports_terminal_failure(client, monkeypatch):
+    content = b"Motor maintenance instructions that cannot currently be embedded."
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("retry-guide.txt", io.BytesIO(content), "text/plain")},
+    )
+    assert uploaded.status_code == 202
+    monkeypatch.setattr(
+        knowledge_ingestion,
+        "create_embeddings",
+        lambda texts: (_ for _ in ()).throw(RuntimeError("provider unavailable")),
+    )
+    db_generator = app.dependency_overrides[get_db]()
+    db = next(db_generator)
+    try:
+        for _ in range(3):
+            assert knowledge_ingestion.process_next_job(db) is True
+    finally:
+        db.close()
+
+    job_id = uploaded.json()["job_id"]
+    status = client.get(f"/api/v1/knowledge/ingestion-jobs/{job_id}")
+    assert status.status_code == 200
+    assert status.json()["status"] == "failed"
+    assert status.json()["attempts"] == 3
+    assert "provider unavailable" in status.json()["error"]
+
+
+def test_ingestion_job_status_returns_404_for_unknown_job(client):
+    import uuid
+
+    response = client.get(f"/api/v1/knowledge/ingestion-jobs/{uuid.uuid4()}")
+    assert response.status_code == 404
