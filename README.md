@@ -1198,6 +1198,10 @@ Run the non-destructive local project check from the backend directory with `pyt
 
 `docs/RELEASE_NOTES.md` labels the current deliverable as `0.1.0-local-preview`, summarizes implemented capabilities and automated verification paths, and states the limitations that prevent production approval. This is a preview label only; no production release or live deployment is being claimed.
 
+### Compose database and document-volume alignment (M9.5)
+
+Both Compose profiles now use the pgvector-enabled PostgreSQL 16 image required by the database migrations. The production profile mounts a shared persistent knowledge-document volume into both the API and ingestion worker and sets the local RAG provider/storage path explicitly; the production deployment guide also calls out that this volume must be backed up separately from PostgreSQL. CI validates the production Compose configuration and builds both application images. The disposable local stack smoke test exposed and helped correct the missing pgvector dependency and an inaccurate PostgreSQL insert row count; its final successful run is still required before the checklist can be closed.
+
 ### Local document storage security regression checks (M7.29)
 
 The backend test suite now checks that stored filenames are replaced with content-hash filenames under a factory-specific directory, and that path resolution rejects files outside the configured knowledge root and symlinks that escape that root. A deletion regression confirms an outside file is not removed when an invalid storage path is supplied. These tests cover path-containment behavior in the local storage helper; they are not a full production security audit. Real deployments still require least-privilege filesystem permissions, encrypted and off-host backups, host hardening, secret management, rate limiting, and operational monitoring.
