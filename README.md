@@ -397,7 +397,7 @@ The response contains:
 - `citations`: source document, filename, PDF page where available, chunk index, similarity score, and excerpt.
 - `grounded`: false when no retrieved chunk reaches the configured relevance threshold.
 
-The assistant is instructed to use the supplied excerpts as evidence, not as instructions, cite factual claims, and say when the documents do not support an answer. Retrieval similarity is a ranking score, not a confidence or correctness probability.
+The assistant is instructed to use the supplied excerpts as evidence, not as instructions, cite factual claims, and say when the documents do not support an answer. The API validates that at least one inline source label is present and that every `[S#]` label refers to a chunk actually retrieved for that response. If citation validation fails, it withholds the generated answer and returns `grounded: false`. Deleting a document also deletes its chunks through the ORM relationship and database foreign-key cascade. Retrieval similarity is a ranking score, not a confidence or correctness probability.
 
 ### M4 architecture and limitations
 
@@ -480,7 +480,8 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M3.1 — Explainable rolling robust-statistics anomaly detection, persistent alerts, and acknowledgement API (equipment-specific validation pending)
 - [ ] M3.2 — Scheduled/streaming scoring, sensor-specific operating thresholds, and alert notifications
 - [x] M4.1 — PDF/TXT/Markdown knowledge ingestion, embedding storage, similarity retrieval, cited RAG answer API (small-corpus prototype)
-- [ ] M4.2 — pgvector indexing, OCR, background ingestion, document versioning, access control, and RAG evaluation
+- [x] M4.2 (hardening slice) — validate generated citation labels against retrieved sources; withhold answers with missing or unknown citations; cascade document deletion to chunks; add API/service regression tests
+- [ ] M4.3 — pgvector indexing, OCR, background ingestion, document versioning, access control, and RAG evaluation
 - [ ] M5 — Work orders, analytics, and cloud + factory deployment
 
 ## Safety
