@@ -4,7 +4,7 @@ Industrial monitoring and predictive maintenance for electric motors and pumps.
 
 **Detect problems early. Understand failures. Reduce downtime.**
 
-## Current milestone: M3 — Explainable baseline anomaly detection
+## Current milestone: M9 — Local preview release readiness
 
 PlantPulse accepts CSV, MQTT, and read-only OPC UA telemetry. M3 adds an explainable rolling robust-statistics detector for unusual sensor readings, persistent alerts, and an acknowledgement workflow. It is an anomaly-screening baseline, not a validated failure predictor.
 
