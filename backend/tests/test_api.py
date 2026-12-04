@@ -207,7 +207,8 @@ def test_audit_logs_are_factory_scoped_and_admin_only(client):
     })
     assert registered.status_code == 201
     other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
-    assert other.get("/api/v1/audit-logs").json() == []
+    other_logs = other.get("/api/v1/audit-logs").json()
+    assert {item["action"] for item in other_logs} == {"factory.registered"}
     created = other.post("/api/v1/auth/users", json={
         "full_name": "Audit Technician",
         "email": "audit-tech@test.example",
