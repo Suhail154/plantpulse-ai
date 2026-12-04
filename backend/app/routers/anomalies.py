@@ -3,16 +3,19 @@ from datetime import datetime, timedelta, timezone
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from app.anomaly_detection import detect_sequential_anomalies
 from app.database import get_db
 from app.audit import record_audit
-from app.models import AnomalyEvent, Equipment, Sensor, SensorReading, User
+from app.models import AnomalyEvent, Equipment, Sensor, SensorReading, User, WorkOrder, WorkOrderSLAPolicy
 from app.routers.auth import get_current_user, require_knowledge_editor
+from app.routers.notifications import create_notification
 
 router = APIRouter(tags=["anomalies"])
 
@@ -141,6 +144,10 @@ def list_equipment_anomalies(
             "severity": event.severity,
             "status": event.status,
             "detected_at": event.detected_at,
+            "triage_status": event.triage_status,
+            "triage_recommendation": event.triage_recommendation,
+            "triage_priority": event.triage_priority,
+            "work_order_id": (str(db.scalar(select(WorkOrder.id).where(WorkOrder.anomaly_event_id == event.id))) if db.scalar(select(WorkOrder.id).where(WorkOrder.anomaly_event_id == event.id)) else None),
         }
         for event, sensor_code, measurement_type in rows
     ]
@@ -155,3 +162,185 @@ def acknowledge_anomaly(anomaly_id: uuid.UUID, user: User = Depends(require_know
     record_audit(db, factory_id=user.factory_id, actor_user_id=user.id, action="anomaly.acknowledged", resource_type="anomaly", resource_id=str(event.id), details={"status": event.status})
     db.commit()
     return {"id": str(event.id), "status": event.status}
+
+
+class AnomalyWorkOrderApproval(BaseModel):
+    assigned_to_user_id: uuid.UUID | None = None
+    due_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def timezone_required(self):
+        if self.due_at is not None and (self.due_at.tzinfo is None or self.due_at.utcoffset() is None):
+            raise ValueError("due_at must include a timezone")
+        return self
+
+
+def _triage_priority(severity: str) -> str:
+    return severity if severity in {"critical", "high", "medium", "low"} else "medium"
+
+
+def _draft_recommendation(measurement_type: str, severity: str, observed: float, median: float, unit: str) -> str:
+    measurement = measurement_type.replace("_", " ")
+    return (
+        f"A {severity} statistical deviation was detected in {measurement}: "
+        f"{observed:g} {unit} versus a rolling baseline median of {median:g} {unit}. "
+        "A qualified maintenance engineer should verify the sensor reading, operating load, "
+        "recent process changes, and relevant OEM guidance before deciding on inspection or repair. "
+        "This is a review prompt, not a confirmed failure diagnosis or an instruction to stop equipment."
+    )
+
+
+@router.post("/anomalies/{anomaly_id}/triage")
+def draft_anomaly_triage(
+    anomaly_id: uuid.UUID,
+    user: User = Depends(require_knowledge_editor),
+    db: Session = Depends(get_db),
+):
+    event = db.scalar(
+        select(AnomalyEvent).join(Sensor, AnomalyEvent.sensor_id == Sensor.id)
+        .join(Equipment, Sensor.equipment_id == Equipment.id)
+        .where(AnomalyEvent.id == anomaly_id, Equipment.factory_id == user.factory_id)
+        .with_for_update()
+    )
+    if event is None:
+        raise HTTPException(status_code=404, detail="Anomaly not found.")
+    existing_order = db.scalar(select(WorkOrder).where(
+        WorkOrder.factory_id == user.factory_id, WorkOrder.anomaly_event_id == event.id
+    ))
+    if existing_order:
+        return {"anomaly_id": str(event.id), "triage_status": "work_order_created",
+                "recommendation": event.triage_recommendation, "priority": event.triage_priority,
+                "work_order_id": str(existing_order.id)}
+    if event.triage_status == "dismissed":
+        raise HTTPException(status_code=409, detail="Dismissed anomaly triage cannot be reopened.")
+    if event.triage_status == "not_reviewed":
+        sensor = db.get(Sensor, event.sensor_id)
+        event.triage_recommendation = _draft_recommendation(
+            sensor.measurement_type, event.severity, event.observed_value,
+            event.baseline_median, sensor.unit,
+        )
+        event.triage_priority = _triage_priority(event.severity)
+        event.triage_status = "pending_review"
+        event.triaged_by_user_id = user.id
+        event.triaged_at = datetime.now(timezone.utc)
+        record_audit(db, factory_id=user.factory_id, actor_user_id=user.id,
+            action="anomaly.triage_drafted", resource_type="anomaly", resource_id=str(event.id),
+            details={"severity": event.severity, "suggested_priority": event.triage_priority})
+        db.commit()
+        db.refresh(event)
+    return {"anomaly_id": str(event.id), "triage_status": event.triage_status,
+            "recommendation": event.triage_recommendation, "priority": event.triage_priority,
+            "work_order_id": None}
+
+
+@router.post("/anomalies/{anomaly_id}/create-work-order", status_code=201)
+def approve_anomaly_work_order(
+    anomaly_id: uuid.UUID,
+    payload: AnomalyWorkOrderApproval = AnomalyWorkOrderApproval(),
+    user: User = Depends(require_knowledge_editor),
+    db: Session = Depends(get_db),
+):
+    event = db.scalar(
+        select(AnomalyEvent).join(Sensor, AnomalyEvent.sensor_id == Sensor.id)
+        .join(Equipment, Sensor.equipment_id == Equipment.id)
+        .where(AnomalyEvent.id == anomaly_id, Equipment.factory_id == user.factory_id)
+        .with_for_update()
+    )
+    if event is None:
+        raise HTTPException(status_code=404, detail="Anomaly not found.")
+    existing = db.scalar(select(WorkOrder).where(
+        WorkOrder.factory_id == user.factory_id, WorkOrder.anomaly_event_id == event.id
+    ))
+    if existing:
+        return {"work_order_id": str(existing.id), "anomaly_id": str(event.id),
+                "status": existing.status, "created": False}
+    if event.triage_status != "pending_review" or not event.triage_recommendation:
+        raise HTTPException(status_code=409, detail="Draft and review the anomaly recommendation before approving a work order.")
+    if payload.assigned_to_user_id is not None:
+        assignee = db.scalar(select(User).where(
+            User.id == payload.assigned_to_user_id, User.factory_id == user.factory_id,
+            User.is_active.is_(True), User.role == "technician"
+        ))
+        if assignee is None:
+            raise HTTPException(status_code=422, detail="Assignee must be an active technician in this factory.")
+    sensor = db.get(Sensor, event.sensor_id)
+    equipment = db.get(Equipment, sensor.equipment_id)
+    priority = event.triage_priority or _triage_priority(event.severity)
+    policy = db.scalar(select(WorkOrderSLAPolicy).where(
+        WorkOrderSLAPolicy.factory_id == user.factory_id, WorkOrderSLAPolicy.priority == priority
+    ))
+    defaults = {"critical": (15, 240, 30), "high": (60, 480, 60),
+                "medium": (240, 1440, 240), "low": (480, 4320, 480)}
+    response_minutes, resolution_minutes, escalation_minutes = (
+        (policy.response_minutes, policy.resolution_minutes, policy.escalation_minutes)
+        if policy else defaults[priority]
+    )
+    now = datetime.now(timezone.utc)
+    order = WorkOrder(
+        factory_id=user.factory_id, equipment_id=equipment.id,
+        created_by_user_id=user.id, assigned_to_user_id=payload.assigned_to_user_id,
+        anomaly_event_id=event.id,
+        title=f"Review {sensor.measurement_type.replace('_', ' ')} anomaly on {equipment.equipment_code}",
+        description=event.triage_recommendation, priority=priority,
+        status="assigned" if payload.assigned_to_user_id else "open",
+        due_at=payload.due_at,
+        sla_response_due_at=now + timedelta(minutes=response_minutes),
+        sla_resolution_due_at=now + timedelta(minutes=resolution_minutes),
+        sla_escalation_at=now + timedelta(minutes=escalation_minutes),
+    )
+    db.add(order)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        existing = db.scalar(select(WorkOrder).where(
+            WorkOrder.factory_id == user.factory_id, WorkOrder.anomaly_event_id == event.id
+        ))
+        if existing:
+            return {"work_order_id": str(existing.id), "anomaly_id": str(event.id),
+                    "status": existing.status, "created": False}
+        raise HTTPException(status_code=409, detail="A work order could not be created for this anomaly.")
+    event.triage_status = "work_order_created"
+    event.triaged_by_user_id = user.id
+    event.triaged_at = now
+    if order.assigned_to_user_id:
+        create_notification(
+            db, factory_id=user.factory_id, recipient_user_id=order.assigned_to_user_id,
+            event_type="work_order.assigned", title="Anomaly review work order assigned",
+            message=f"{order.title} has been assigned to you.",
+            resource_type="work_order", resource_id=order.id,
+        )
+    record_audit(db, factory_id=user.factory_id, actor_user_id=user.id,
+        action="anomaly.work_order_created", resource_type="anomaly", resource_id=str(event.id),
+        details={"work_order_id": str(order.id), "priority": priority, "equipment_id": str(equipment.id)})
+    db.commit()
+    return {"work_order_id": str(order.id), "anomaly_id": str(event.id),
+            "status": order.status, "created": True}
+
+
+@router.post("/anomalies/{anomaly_id}/dismiss-triage")
+def dismiss_anomaly_triage(
+    anomaly_id: uuid.UUID,
+    user: User = Depends(require_knowledge_editor),
+    db: Session = Depends(get_db),
+):
+    event = db.scalar(
+        select(AnomalyEvent).join(Sensor, AnomalyEvent.sensor_id == Sensor.id)
+        .join(Equipment, Sensor.equipment_id == Equipment.id)
+        .where(AnomalyEvent.id == anomaly_id, Equipment.factory_id == user.factory_id)
+        .with_for_update()
+    )
+    if event is None:
+        raise HTTPException(status_code=404, detail="Anomaly not found.")
+    if event.triage_status == "work_order_created":
+        raise HTTPException(status_code=409, detail="A work order already exists for this anomaly.")
+    if event.triage_status == "dismissed":
+        return {"anomaly_id": str(event.id), "triage_status": "dismissed"}
+    event.triage_status = "dismissed"
+    event.triaged_by_user_id = user.id
+    event.triaged_at = datetime.now(timezone.utc)
+    record_audit(db, factory_id=user.factory_id, actor_user_id=user.id,
+        action="anomaly.triage_dismissed", resource_type="anomaly", resource_id=str(event.id),
+        details={"severity": event.severity})
+    db.commit()
+    return {"anomaly_id": str(event.id), "triage_status": event.triage_status}
