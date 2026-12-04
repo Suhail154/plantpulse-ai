@@ -10,6 +10,7 @@ from app.audit import record_audit
 from app.database import get_db
 from app.models import Equipment, User, WorkOrder
 from app.routers.auth import get_current_user, require_knowledge_editor
+from app.routers.notifications import create_notification
 
 router = APIRouter(tags=["work orders"])
 
