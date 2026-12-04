@@ -39,3 +39,17 @@ def test_spool_keeps_distinct_event_ids(tmp_path):
             {"event_id": event_id, "timestamp": "2026-12-04T10:00:00Z", "value": 1, "unit": "degC"},
         )
     assert [row[0] for row in spool.pending()] == ["event-a", "event-b"]
+
+def test_spool_capacity_fails_without_discarding_events(tmp_path):
+    spool = Spool(str(tmp_path / "small-spool.sqlite3"), max_size_mb=0.000001)
+    payload = {
+        "event_id": "capacity-event",
+        "timestamp": "2026-12-04T10:00:00Z",
+        "value": 12.0,
+        "unit": "degC",
+    }
+    import pytest
+
+    with pytest.raises(RuntimeError, match="spool reached"):
+        spool.enqueue("plantpulse/v1/MTR-001-TEMP/telemetry", payload)
+    assert spool.count() == 0
