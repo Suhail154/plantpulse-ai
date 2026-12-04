@@ -94,7 +94,7 @@ def create_maintenance_plan(payload: MaintenancePlanCreate,
     if payload.interval_runtime_hours is not None:
         runtime_sensor = db.scalar(select(Sensor).where(
             Sensor.id == payload.runtime_sensor_id, Sensor.equipment_id == equipment.id))
-        if runtime_sensor is None or runtime_sensor.measurement_type.lower() not in {"runtime_hours", "operating_hours", "run_hours"}:
+        if runtime_sensor is None or runtime_sensor.measurement_type.lower() not in {"runtime_hours", "operating_hours", "run_hours"} or runtime_sensor.unit.lower() not in {"h", "hr", "hrs", "hour", "hours"}:
             raise HTTPException(status_code=422, detail="Runtime sensor must belong to this equipment and measure operating hours.")
     if payload.assigned_to_user_id:
         assignee = db.scalar(select(User).where(
