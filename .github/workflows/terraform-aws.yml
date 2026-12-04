@@ -1,0 +1,33 @@
+name: AWS Terraform validation
+
+on:
+  push:
+    paths:
+      - "infra/aws/**"
+      - ".github/workflows/terraform-aws.yml"
+  pull_request:
+    paths:
+      - "infra/aws/**"
+      - ".github/workflows/terraform-aws.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/aws
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+      - name: Initialize providers without a remote backend
+        run: terraform init -backend=false
+      - name: Validate configuration
+        run: terraform validate
