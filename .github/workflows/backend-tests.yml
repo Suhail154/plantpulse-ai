@@ -75,9 +75,21 @@ jobs:
           with engine.begin() as connection:
               # Simulate the old document schema before applying the versioning migration.
               connection.execute(text("DROP INDEX IF EXISTS ix_knowledge_documents_current"))
+              connection.execute(text("DROP INDEX IF EXISTS ix_knowledge_documents_factory_id"))
               connection.execute(text(
                   "ALTER TABLE knowledge_documents "
                   "DROP CONSTRAINT IF EXISTS uq_knowledge_document_series_version"
+              ))
+              connection.execute(text(
+                  "ALTER TABLE knowledge_documents "
+                  "DROP CONSTRAINT IF EXISTS uq_knowledge_document_factory_hash"
+              ))
+              connection.execute(text(
+                  "ALTER TABLE knowledge_documents "
+                  "DROP CONSTRAINT IF EXISTS knowledge_documents_factory_id_fkey"
+              ))
+              connection.execute(text(
+                  "ALTER TABLE knowledge_documents DROP COLUMN IF EXISTS factory_id"
               ))
               connection.execute(text(
                   "ALTER TABLE knowledge_documents "
