@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, Bell, BookOpen, Boxes, CheckCircle2, ChevronDown, CircleHelp, ClipboardList, Cpu, Factory, Gauge, LayoutDashboard, LogOut, Menu, Plus, Search, Settings, ShieldCheck, Wrench, X, Zap } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, getToken, setToken, type Equipment, type Notification, type User, type WorkOrder } from "./lib/api";
+import { FactoryTeamPage, GatewaysPage, AuditPage, SLAPoliciesPage } from "./pages/AdminPages";
 
 type Overview = { downtime_hours: number; downtime_events: number; open_downtime_events: number; mttr_hours: number | null; mtbf_hours: number | null; work_orders_created: number; work_orders_completed: number; anomaly_events: number };
-type NavKey = "overview" | "equipment" | "anomalies" | "preventive" | "work-orders" | "knowledge" | "notifications";
+type NavKey = "overview" | "equipment" | "anomalies" | "preventive" | "work-orders" | "knowledge" | "notifications" | "team" | "gateways" | "audit" | "sla";
 const nav = [
   { key: "overview" as NavKey, label: "Overview", icon: LayoutDashboard },
   { key: "equipment" as NavKey, label: "Equipment", icon: Cpu },
@@ -13,6 +14,10 @@ const nav = [
   { key: "work-orders" as NavKey, label: "Work orders", icon: ClipboardList },
   { key: "knowledge" as NavKey, label: "Knowledge base", icon: BookOpen },
   { key: "notifications" as NavKey, label: "Notifications", icon: Bell },
+  { key: "team" as NavKey, label: "Factory team", icon: Boxes },
+  { key: "gateways" as NavKey, label: "Gateways", icon: Activity },
+  { key: "audit" as NavKey, label: "Audit trail", icon: ShieldCheck },
+  { key: "sla" as NavKey, label: "SLA policies", icon: Settings },
 ];
 const fmt = (value?: string | null) => value ? new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—";
 const titleCase = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
@@ -90,7 +95,7 @@ function App() {
     <aside className="sidebar w-64 shrink-0 min-h-screen p-5 flex flex-col">
       <div className="flex items-center gap-3 px-2 py-3 mb-9"><div className="bg-teal-400/10 text-teal-300 p-2.5 rounded-xl"><Activity size={22}/></div><div><div className="font-extrabold tracking-tight">PlantPulse <span className="text-teal-300">AI</span></div><div className="text-[10px] text-slate-500 tracking-[.2em]">OPERATIONS PLATFORM</div></div></div>
       <div className="text-[10px] tracking-[.18em] text-slate-600 font-bold px-3 mb-3">WORKSPACE</div>
-      <nav className="space-y-1">{nav.map(item=><button key={item.key} onClick={()=>setPage(item.key)} className={`nav-item ${page===item.key?"active":""}`}><item.icon size={17}/>{item.label}{item.key==="notifications"&&unread>0&&<span className="ml-auto text-[10px] bg-teal-400/15 text-teal-300 rounded-full px-2 py-0.5">{unread}</span>}</button>)}</nav>
+      <nav className="space-y-1">{nav.filter(item=>!["team","audit","sla"].includes(item.key)||user?.role==="factory_admin").map(item=><button key={item.key} onClick={()=>setPage(item.key)} className={`nav-item ${page===item.key?"active":""}`}><item.icon size={17}/>{item.label}{item.key==="notifications"&&unread>0&&<span className="ml-auto text-[10px] bg-teal-400/15 text-teal-300 rounded-full px-2 py-0.5">{unread}</span>}</button>)}</nav>
       <div className="mt-9 text-[10px] tracking-[.18em] text-slate-600 font-bold px-3 mb-3">SYSTEM</div>
       <div className="nav-item"><ShieldCheck size={17}/>Factory security</div><div className="nav-item"><Settings size={17}/>Settings</div>
       <div className="mt-auto panel p-3"><div className="flex items-center gap-2"><div className="w-8 h-8 rounded-full bg-teal-400/15 text-teal-300 grid place-items-center font-bold">{user?.full_name?.[0]?.toUpperCase()||"U"}</div><div className="min-w-0"><div className="text-sm font-semibold truncate">{user?.full_name}</div><div className="text-[11px] muted">{titleCase(user?.role||"")}</div></div></div><button onClick={()=>{setToken(null);setUser(null);}} className="text-xs text-slate-500 hover:text-rose-300 flex items-center gap-2 mt-4"><LogOut size={14}/>Sign out</button></div>
@@ -100,7 +105,7 @@ function App() {
         <div className="flex items-center gap-3"><div className="hidden mobile-nav"><button className="btn-ghost" onClick={()=>setMobileMenu(!mobileMenu)}><Menu size={18}/></button></div><div><div className="text-xs muted">Factory workspace / <span className="text-slate-300">{activeNav?.label}</span></div><h1 className="font-bold text-xl mt-0.5" style={{fontFamily:"Manrope"}}>{page==="overview"?"Operations overview":activeNav?.label}</h1></div></div>
         <div className="flex items-center gap-3"><div className="hidden md:flex items-center gap-2 text-xs text-slate-500 border border-[#26364a] rounded-lg px-3 py-2"><span className="w-2 h-2 rounded-full bg-emerald-400"/>{user?.email}</div><button className="relative btn-ghost" onClick={()=>setPage("notifications")}><Bell size={17}/>{unread>0&&<span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-teal-400 text-[#06201e] text-[10px] grid place-items-center">{unread>9?"9+":unread}</span>}</button><div className="w-9 h-9 rounded-full bg-[#19374a] border border-[#2a5360] text-teal-200 grid place-items-center font-bold">{user?.full_name?.[0]?.toUpperCase()}</div></div>
       </header>
-      {mobileMenu&&<div className="mobile-nav p-3 border-b border-slate-800 gap-2 flex-wrap">{nav.map(n=><button key={n.key} onClick={()=>{setPage(n.key);setMobileMenu(false)}} className="btn-ghost text-xs">{n.label}</button>)}</div>}
+      {mobileMenu&&<div className="mobile-nav p-3 border-b border-slate-800 gap-2 flex-wrap">{nav.filter(item=>!["team","audit","sla"].includes(item.key)||user?.role==="factory_admin").map(n=><button key={n.key} onClick={()=>{setPage(n.key);setMobileMenu(false)}} className="btn-ghost text-xs">{n.label}</button>)}</div>}
       <div className="p-8 content-wrap max-w-[1600px] mx-auto">
         {error&&<div className="mb-5 p-3 rounded-lg border border-rose-400/20 bg-rose-400/10 text-rose-200 text-sm flex justify-between">{error}<button onClick={()=>setError("")}><X size={16}/></button></div>}
         {page==="overview"&&<OverviewPage overview={overview} equipment={equipment} orders={orders} notifications={notifications} setPage={setPage} refresh={refresh}/>}
@@ -108,6 +113,10 @@ function App() {
         {page==="anomalies"&&<AnomaliesPage equipment={equipment} anomalies={anomalies} refresh={refresh}/>}
         {page==="preventive"&&<PreventivePage equipment={equipment} plans={plans} refresh={refresh}/>}
         {page==="work-orders"&&(selectedOrder?<WorkOrderDetailPage order={selectedOrder} equipment={equipment} refresh={refresh} onBack={()=>setSelectedOrder(null)}/>:<section><PageHeading eyebrow="MAINTENANCE OPERATIONS" title="Work orders" description="Track assignments, priorities and maintenance progress." action={<button className="btn-primary flex items-center gap-2" onClick={()=>setModal("work-order")}><Plus size={16}/>Create work order</button>}/><div className="grid md:grid-cols-3 gap-4 mt-6"><MiniStat label="Open" value={openOrders.length} icon={<ClipboardList size={17}/>} /><MiniStat label="High / critical" value={openOrders.filter(o=>["high","critical"].includes(o.priority)).length} icon={<AlertTriangle size={17}/>} /><MiniStat label="Completed" value={orders.filter(o=>o.status==="completed").length} icon={<CheckCircle2 size={17}/>} /></div><div className="panel p-4 mt-5"><WorkOrderTable orders={orders} onSelect={setSelectedOrder}/></div></section>)}
+        {page==="team"&&user?.role==="factory_admin"&&<FactoryTeamPage/>}
+        {page==="gateways"&&<GatewaysPage/>}
+        {page==="audit"&&user?.role==="factory_admin"&&<AuditPage/>}
+        {page==="sla"&&user?.role==="factory_admin"&&<SLAPoliciesPage/>}
         {page==="knowledge"&&<KnowledgePage refresh={refresh}/>}
         {page==="notifications"&&<section><PageHeading eyebrow="ACTIVITY CENTER" title="Notifications" description="Maintenance events and updates for your account." action={unread>0?<button className="btn-ghost" onClick={markAll}>Mark all as read</button>:null}/><div className="panel mt-6 divide-y divide-slate-800">{notifications.length===0?<Empty icon={<Bell/>} title="You're all caught up" text="New maintenance updates will appear here."/>:notifications.map(n=><div key={n.id} className={`p-4 flex gap-3 ${n.is_read?"opacity-60":""}`}><div className="w-9 h-9 shrink-0 rounded-xl bg-teal-400/10 text-teal-300 grid place-items-center"><Bell size={17}/></div><div className="flex-1 min-w-0"><div className="flex justify-between gap-3"><b className="text-sm">{n.title}</b><span className="text-[11px] muted whitespace-nowrap">{fmt(n.created_at)}</span></div><p className="text-sm text-slate-400 mt-1">{n.message}</p><div className="text-[10px] text-slate-600 mt-2">{n.event_type}</div></div>{!n.is_read&&<button className="text-xs text-teal-300" onClick={()=>markRead(n.id)}>Mark read</button>}</div>)}</div></section>}
       </div>
