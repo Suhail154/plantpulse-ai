@@ -61,8 +61,10 @@ def test_upload_text_document_and_prevent_duplicate(client, monkeypatch):
     assert first.status_code == 202
     assert first.json()["status"] == "queued"
     assert run_one_ingestion_job(monkeypatch) is True
-    status = client.get(f"/api/v1/knowledge/ingestion-jobs/{first.json()[\"job_id\"]}")
+    job_id = first.json()["job_id"]
+    status = client.get(f"/api/v1/knowledge/ingestion-jobs/{job_id}")
     assert status.json()["status"] == "succeeded"
+    document_id = status.json()["document_id"]
 
     second = client.post(
         "/api/v1/knowledge/documents",
@@ -70,7 +72,7 @@ def test_upload_text_document_and_prevent_duplicate(client, monkeypatch):
     )
     assert second.status_code == 202
     assert second.json()["duplicate"] is True
-    assert second.json()["job_id"] == first.json()["job_id"]
+    assert second.json()["document_id"] == document_id
 
 
 def test_ask_returns_citations_from_retrieved_document(client, monkeypatch):
@@ -155,7 +157,9 @@ def test_delete_document_removes_its_chunks(client, monkeypatch):
     assert uploaded.status_code == 202
     assert run_one_ingestion_job(monkeypatch) is True
 
-    deleted = client.delete(f"/api/v1/knowledge/documents/{uploaded.json()['id']}")
+    job_id = uploaded.json()["job_id"]
+    job_status = client.get(f"/api/v1/knowledge/ingestion-jobs/{job_id}").json()
+    deleted = client.delete(f"/api/v1/knowledge/documents/{job_status["document_id"]}")
     assert deleted.status_code == 204
     assert client.get("/api/v1/knowledge/documents").json() == []
 
