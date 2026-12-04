@@ -40,6 +40,7 @@ class EquipmentStatus(str, enum.Enum):
 class Equipment(Base):
     __tablename__ = "equipment"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
     equipment_code: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(160))
     equipment_type: Mapped[EquipmentType] = mapped_column(Enum(EquipmentType))
@@ -82,6 +83,7 @@ class GatewayStatus(Base):
     __tablename__ = "gateway_status"
 
     gateway_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
     protocol: Mapped[str] = mapped_column(String(32), default="opcua")
     endpoint_url: Mapped[str] = mapped_column(String(500))
     status: Mapped[str] = mapped_column(String(32), default="disconnected")
