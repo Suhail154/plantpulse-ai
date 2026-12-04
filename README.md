@@ -27,6 +27,7 @@ Services:
 - FastAPI: http://localhost:8000
 - Swagger docs: http://localhost:8000/docs
 - Health check: http://localhost:8000/health
+- Dependency readiness: http://localhost:8000/ready
 - MQTT broker: `localhost:1883` (development only; anonymous and unencrypted)
 - PostgreSQL: `localhost:5432`
 
@@ -1188,6 +1189,10 @@ Run the non-destructive local project check from the backend directory with `pyt
 ### Production release-readiness checklist (M9.2)
 
 `docs/RELEASE_READINESS.md` separates automated repository checks from security, infrastructure, recovery, and factory-acceptance work that requires external owners and evidence. The current status is explicitly **not approved for production**. A passing test suite or preflight is not a substitute for security review, live-device validation, backup restore drills, or factory sign-off.
+
+### Repeatable local release-candidate smoke test (M9.4)
+
+`docs/LOCAL_SMOKE_TEST.md` provides a step-by-step local test for startup/readiness, login, equipment and sensor setup, CSV telemetry, work orders, approved-manual retrieval/download, worker logs and safe shutdown. It uses synthetic data and explicitly avoids deleting Docker volumes by default. Completing this runbook is still a human-operated check; it is not recorded as executed merely because the runbook exists.
 
 ### Local document storage security regression checks (M7.29)
 
