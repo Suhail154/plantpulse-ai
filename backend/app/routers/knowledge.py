@@ -311,12 +311,39 @@ async def upload_document_version(
 
 
 @router.delete("/documents/{document_id}", status_code=204)
-def delete_knowledge_document(document_id: uuid.UUID, user: User = Depends(require_knowledge_editor), db: Session = Depends(get_db)):
-    document = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.id == document_id, KnowledgeDocument.factory_id == user.factory_id))
+def delete_knowledge_document(document_id: uuid.UUID, admin: User = Depends(require_factory_admin), db: Session = Depends(get_db)):
+    """Permanently purge only a non-current archived/superseded version."""
+    document = db.scalar(
+        select(KnowledgeDocument)
+        .where(
+            KnowledgeDocument.id == document_id,
+            KnowledgeDocument.factory_id == admin.factory_id,
+        )
+        .with_for_update()
+    )
     if document is None:
         raise HTTPException(status_code=404, detail="Knowledge document not found.")
+    if document.is_current or document.lifecycle_status not in {"archived", "superseded"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Only non-current archived or superseded versions can be permanently deleted. Archive the current manual and upload a replacement revision first.",
+        )
     storage_path = document.storage_path
-    record_audit(db, factory_id=user.factory_id, actor_user_id=user.id, action="knowledge_document.deleted", resource_type="knowledge_document", resource_id=str(document.id), details={"filename": document.filename, "title": document.title, "version_number": document.version_number})
+    record_audit(
+        db,
+        factory_id=admin.factory_id,
+        actor_user_id=admin.id,
+        action="knowledge_document.purged",
+        resource_type="knowledge_document",
+        resource_id=str(document.id),
+        details={
+            "filename": document.filename,
+            "title": document.title,
+            "version_number": document.version_number,
+            "document_series_id": str(document.document_series_id),
+            "content_sha256": document.content_sha256,
+        },
+    )
     db.delete(document)
     db.commit()
     delete_document_file(storage_path)
