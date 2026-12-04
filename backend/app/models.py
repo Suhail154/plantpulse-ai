@@ -102,6 +102,9 @@ class KnowledgeDocument(Base):
     equipment_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
     equipment_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    chunks: Mapped[list["KnowledgeChunk"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan", passive_deletes=True
+    )
 
 
 class KnowledgeChunk(Base):
@@ -115,4 +118,5 @@ class KnowledgeChunk(Base):
     page_number: Mapped[int | None] = mapped_column(nullable=True)
     content: Mapped[str] = mapped_column(String(6000), nullable=False)
     embedding: Mapped[list] = mapped_column(JSON, nullable=False)
+    document: Mapped[KnowledgeDocument] = relationship(back_populates="chunks")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
