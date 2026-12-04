@@ -18,6 +18,8 @@ This checklist distinguishes code-level checks from tasks that require an actual
 - [x] Non-destructive release configuration preflight script exists.
 - [x] Backend CI runs the local release preflight before the test suite.
 - [x] Docker Compose API health checks use dependency readiness (database and document storage), not only process liveness.
+- [x] Production Compose mounts a shared persistent knowledge-document volume into the API and ingestion worker.
+- [x] Both local and production PostgreSQL services use a pgvector-enabled PostgreSQL 16 image.
 - [x] Disposable local Compose smoke-test workflow and black-box API test script exist.
 - [x] Local preview release notes document included capabilities and limitations.
 - [ ] Complete a successful local Compose smoke-test workflow and retain its run URL.
