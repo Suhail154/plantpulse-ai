@@ -77,6 +77,7 @@ def _response(order: WorkOrder) -> dict:
         "due_at": order.due_at,
         "sla_response_due_at": order.sla_response_due_at,
         "sla_resolution_due_at": order.sla_resolution_due_at,
+        "sla_escalation_at": order.sla_escalation_at,
         "first_response_at": order.first_response_at,
         "response_sla_status": ("met" if order.first_response_at and order.sla_response_due_at and order.first_response_at <= order.sla_response_due_at else "breached" if order.first_response_at and order.sla_response_due_at else "pending"),
         "resolution_sla_status": ("met" if order.completed_at and order.sla_resolution_due_at and order.completed_at <= order.sla_resolution_due_at else "breached" if order.completed_at and order.sla_resolution_due_at else "pending"),
@@ -113,9 +114,9 @@ def create_work_order(
         WorkOrderSLAPolicy.factory_id == user.factory_id,
         WorkOrderSLAPolicy.priority == payload.priority,
     ))
-    defaults = {"critical": (15, 240), "high": (60, 480), "medium": (240, 1440), "low": (480, 4320)}
-    response_minutes, resolution_minutes = (
-        (policy.response_minutes, policy.resolution_minutes)
+    defaults = {"critical": (15, 240, 30), "high": (60, 480, 60), "medium": (240, 1440, 240), "low": (480, 4320, 480)}
+    response_minutes, resolution_minutes, escalation_minutes = (
+        (policy.response_minutes, policy.resolution_minutes, policy.escalation_minutes)
         if policy else defaults[payload.priority]
     )
     created_time = datetime.now(timezone.utc)
@@ -131,6 +132,7 @@ def create_work_order(
         due_at=payload.due_at,
         sla_response_due_at=created_time + timedelta(minutes=response_minutes),
         sla_resolution_due_at=created_time + timedelta(minutes=resolution_minutes),
+        sla_escalation_at=created_time + timedelta(minutes=escalation_minutes),
     )
     db.add(order)
     db.flush()
