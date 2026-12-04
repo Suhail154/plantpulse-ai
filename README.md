@@ -605,7 +605,8 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M5.4.1 — factory-scoped spare-parts inventory, stock adjustments, work-order parts consumption, labor entries, and cost summaries
 - [x] M5.4.2 — factory-scoped suppliers, draft/place/cancel purchase orders, partial receiving, and weighted-average inventory cost updates
 - [x] M5.4.3 — work-order stock reservations, reorder-point alerts, and factory currency settings
-- [ ] M5.4.4 — SLA tiers, external notification delivery, and inventory purchasing integrations
+- [x] M5.4.4 — configurable work-order SLAs, breach escalation, and optional SMTP email delivery
+- [ ] M5.4.5 — notification preferences, quiet hours, and escalation schedules
 
 ## Safety
 
@@ -685,3 +686,29 @@ This is a basic purchasing workflow, not an accounts-payable system: it does not
 - Work-order cost summaries now include the configured currency code. Currency changes do not convert historical numeric amounts; keep financial records in one currency or perform an explicit accounting migration before changing currency.
 
 Reservations and stock deductions are transactional. PostgreSQL row locks serialize reservation/consumption operations on the same part; SQLite tests do not prove production concurrency behavior. Reorder notifications are transition-triggered; the reorder-alert endpoint remains the authoritative current list.
+
+
+## M5.4.4 — Work-order SLA tracking and email delivery
+
+**Factory-configurable SLA policies**
+- `GET /api/v1/work-orders/sla-policies` lists response and resolution targets for critical, high, medium, and low priorities.
+- `PUT /api/v1/work-orders/sla-policies/{priority}` updates a priority target (factory administrator only). Both values are minutes and must be positive.
+- Default targets are critical 15/240 minutes, high 60/480, medium 240/1440, and low 480/4320 (response/resolution). These are starter defaults, not industry standards; configure them to match each factory's maintenance commitments.
+- New work orders snapshot their SLA deadlines at creation. Changing a policy affects new work orders only; it does not silently rewrite existing commitments.
+- Work-order responses expose response and resolution due timestamps, first response time, and current SLA status. Moving a work order to `in_progress` records its first response.
+
+**Scheduled breach detection and escalation**
+- The `sla-worker` scans active work orders and creates separate response/resolution breach notifications.
+- Breaches notify the work-order creator and current assignee. A unique partial index makes each breach notification idempotent across worker restarts and repeated scans.
+- The worker does not change work-order priority or status. Breach detection is polling-based; the delay is bounded by `OVERDUE_WORKER_POLL_SECONDS`.
+
+**Optional SMTP email delivery**
+- SLA breach notifications are inserted into a transactional email outbox in the same database transaction.
+- Email delivery is disabled by default. To enable it, configure `EMAIL_DELIVERY_ENABLED=true`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM_EMAIL`, and the optional SMTP credentials in `.env`.
+- `email-delivery-worker` sends pending messages. Failures are retried with exponential backoff (30 seconds up to one hour), up to `EMAIL_MAX_ATTEMPTS`; exhausted messages are marked failed.
+- Use a dedicated SMTP account, TLS, and a secrets manager in production. Do not commit SMTP credentials. The outbox provides at-least-once delivery semantics: a process interruption after an SMTP server accepts a message but before the database records success can result in a duplicate email.
+
+**Run and verify**
+- Start all services with `docker compose up -d --build`. The SLA and email workers start with the normal Compose stack; email remains inactive until explicitly enabled.
+- The SLA targets and worker are application-level scheduling controls, not a guarantee of real-time response. Validate polling intervals, SMTP deliverability, escalation ownership, and factory-specific SLA definitions before production use.
+- This increment does not yet provide quiet hours, user notification preferences, SMS/push, external ticketing, or a configurable multi-level escalation chain.
