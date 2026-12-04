@@ -913,3 +913,18 @@ The factory-scoped equipment health API accepts `stale_after_seconds` (30–86,4
 Equipment detail trend charts now offer 1-hour, 6-hour, 24-hour and 7-day filters over the most recent 500 readings already loaded for that asset.
 
 **Delivery boundary:** this milestone uses authenticated HTTP polling, not WebSockets or broker push. It is near-real-time dashboard refresh (up to roughly one polling interval plus request time), not instantaneous streaming. MQTT ingestion continues independently. Browser notification delivery and a cross-process event bus/WebSocket service remain future work. A gateway is marked stale using the same selected threshold; gateway status is currently recorded by the OPC UA worker, not by the MQTT broker.
+
+### M6.10 — Authenticated live notification stream
+
+The operations frontend now opens an authenticated WebSocket at `/api/v1/notifications/stream` after sign-in.
+
+- The client sends its access token in the first WebSocket message (not as a URL query parameter), together with an optional timestamp cursor for reconnect recovery.
+- The server validates the JWT, active user and active factory, then polls the notification table and emits only notifications matching both the authenticated factory and recipient.
+- New events are pushed as `notification` frames. The stream also sends a `ready` frame and periodic `heartbeat` frames.
+- The frontend updates its notification list and unread badge immediately, displays connection state, and reconnects with exponential backoff after a disconnect.
+- If browser notification permission has already been granted, incoming notifications are also shown as native browser notifications. The app does not request permission automatically.
+
+**Run and verify:** start the normal Docker Compose stack and sign in to the frontend. The workspace header shows the notification stream connection state. WebSocket support must be enabled through the reverse proxy/load balancer in production, and the frontend's configured API URL must point to the same API origin with WebSocket upgrade support.
+
+**Delivery and recovery limits:** this is a database-polled notification stream, not a broker event bus. It checks for new notifications every two seconds and sends periodic heartbeats. Reconnect recovery uses a timestamp cursor and is intended for short interruptions; the normal notifications REST endpoint remains the source of truth for full history and read state. This stream does not broadcast raw MQTT/OPC UA sensor readings, and it does not guarantee exactly-once browser delivery. Native browser notifications require the user to grant browser permission separately.
+
