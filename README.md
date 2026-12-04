@@ -871,3 +871,15 @@ Endpoints:
 - Anomaly list responses now include triage status, recommendation, suggested priority and linked work-order ID.
 
 Safety boundary: this workflow creates maintenance records only. It does not confirm a failure, change equipment state, issue PLC/SCADA commands, or stop machinery. A qualified person must verify the sensor, operating conditions and OEM guidance before performing work.
+
+
+### M6.7 — Anomaly triage and maintenance handoff UI
+
+The Anomaly alerts screen now supports the M5.6 human-review workflow:
+- Draft a recommendation from a detected anomaly and inspect the evidence-based summary.
+- Review the suggested priority before taking action.
+- Explicitly approve creation of a linked work order or dismiss the triage.
+- See the triage state and linked work-order reference in the anomaly list.
+- Triage controls are shown to factory admins and maintenance engineers; the backend independently enforces role and factory permissions.
+
+No work order is created merely by detecting an anomaly or drafting a recommendation. Approval is a separate user action.
