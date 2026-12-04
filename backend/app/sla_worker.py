@@ -25,7 +25,7 @@ def process_sla_breaches(db) -> int:
     now = datetime.now(timezone.utc)
     orders = db.scalars(select(WorkOrder).where(
         ~WorkOrder.status.in_(["completed", "cancelled"]),
-        (WorkOrder.sla_response_due_at <= now) | (WorkOrder.sla_resolution_due_at <= now),
+        (WorkOrder.sla_response_due_at <= now) | (WorkOrder.sla_resolution_due_at <= now) | (WorkOrder.sla_escalation_at <= now),
     ).order_by(WorkOrder.id)).all()
     created = 0
     for order in orders:
