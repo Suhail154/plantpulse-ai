@@ -8,6 +8,10 @@ Industrial monitoring and predictive maintenance for electric motors and pumps.
 
 PlantPulse accepts CSV, MQTT, and read-only OPC UA telemetry. M3 adds an explainable rolling robust-statistics detector for unusual sensor readings, persistent alerts, and an acknowledgement workflow. It is an anomaly-screening baseline, not a validated failure predictor.
 
+## Local maintenance document storage (no cloud account or paid storage)
+
+Original uploaded PDF, TXT, and Markdown manuals are retained in the Docker named volume `plantpulse_knowledge_data`. The API and ingestion worker share this volume; the database stores a tenant-scoped storage path and the RAG chunks/embeddings. Download is authenticated and factory-scoped at `GET /api/v1/knowledge/documents/{document_id}/download`. Deleting a document removes its stored original after the database transaction commits. Back up both PostgreSQL and the `plantpulse_knowledge_data` volume; a database backup alone does not contain the original files. This is local single-host storage, not a substitute for encrypted off-host backups or production object storage.
+
 ## Run locally (development)
 
 1. Install Docker Desktop / Docker Engine with the Compose plugin.
