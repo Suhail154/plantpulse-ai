@@ -364,3 +364,55 @@ def test_technician_cannot_upload_knowledge_documents(client):
     )
     assert denied.status_code == 403
     client.headers["Authorization"] = original
+
+
+
+def test_original_document_can_be_downloaded_and_deleted_from_local_storage(client, monkeypatch, tmp_path):
+    from app.config import settings
+    monkeypatch.setattr(settings, "rag_storage_dir", str(tmp_path / "knowledge"))
+    monkeypatch.setattr(knowledge_ingestion, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
+    content = b"Original pump maintenance manual with inspection guidance."
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("pump-manual.txt", io.BytesIO(content), "text/plain")},
+    )
+    assert uploaded.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+    job = client.get(f"/api/v1/knowledge/ingestion-jobs/{uploaded.json()['job_id']}").json()
+    document_id = job["document_id"]
+
+    downloaded = client.get(f"/api/v1/knowledge/documents/{document_id}/download")
+    assert downloaded.status_code == 200
+    assert downloaded.content == content
+    assert "pump-manual.txt" in downloaded.headers["content-disposition"]
+
+    deleted = client.delete(f"/api/v1/knowledge/documents/{document_id}")
+    assert deleted.status_code == 204
+    assert client.get(f"/api/v1/knowledge/documents/{document_id}/download").status_code == 404
+
+
+def test_original_document_download_is_factory_scoped(client, monkeypatch, tmp_path):
+    from app.config import settings
+    monkeypatch.setattr(settings, "rag_storage_dir", str(tmp_path / "knowledge"))
+    monkeypatch.setattr(knowledge_ingestion, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("private.txt", io.BytesIO(b"Factory-specific maintenance manual."), "text/plain")},
+    )
+    assert uploaded.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+    document_id = client.get(
+        f"/api/v1/knowledge/ingestion-jobs/{uploaded.json()['job_id']}"
+    ).json()["document_id"]
+
+    other = TestClient(app)
+    registration = other.post("/api/v1/auth/register", json={
+        "factory_name": "Another Factory",
+        "full_name": "Another Admin",
+        "email": "other-download@testfactory.example",
+        "password": "Another-Strong-Password-123!",
+    })
+    assert registration.status_code == 201
+    other.headers["Authorization"] = "Bearer " + registration.json()["access_token"]
+    assert other.get(f"/api/v1/knowledge/documents/{document_id}/download").status_code == 404
+    other.close()
