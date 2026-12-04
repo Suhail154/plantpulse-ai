@@ -94,7 +94,7 @@ def test_mqtt_rejects_naive_timestamp(mqtt_db):
 
 
 def test_mqtt_rejects_invalid_topic_and_non_finite_value(mqtt_db):
-    payload = signed_payload("MQTT-MTR-TEMP", "mqtt-event-004", value=float("nan"))
+    payload = signed_payload("MQTT-MTR-TEMP", "mqtt-event-004", value="nan")
     with pytest.raises(ValueError, match="topic"):
         mqtt_worker.persist_message("other/topic", payload)
     with pytest.raises(ValueError, match="finite"):
