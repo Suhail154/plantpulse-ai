@@ -265,6 +265,20 @@ def test_local_retrieval_evaluation_measures_abstention():
     assert result["correct_abstention_rate"] == 1.0
 
 
+def test_local_retrieval_evaluation_supports_abstention_only_suite():
+    from app.rag_evaluation import evaluate_local_retrieval
+
+    result = evaluate_local_retrieval(
+        [{"question": "unrelated router password", "relevant_document_ids": []}],
+        [{"document_id": "motor", "content": "Motor bearing inspection."}],
+    )
+    assert result["evaluated_queries"] == 0
+    assert result["precision_at_k"] is None
+    assert result["recall_at_k"] is None
+    assert result["mean_reciprocal_rank"] is None
+    assert result["correct_abstention_rate"] == 1.0
+
+
 def test_local_retrieval_evaluation_rejects_empty_labels():
     import pytest
     from app.rag_evaluation import evaluate_local_retrieval
