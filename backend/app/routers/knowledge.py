@@ -157,10 +157,10 @@ def ask_maintenance_question(
             .limit(settings.rag_top_k)
         ).all()
         selected = [
-            (1.0 - row.cosine_distance, row.KnowledgeChunk, row.KnowledgeDocument)
-            for row in vector_rows
-            if row.cosine_distance is not None
-            and (1.0 - row.cosine_distance) >= settings.rag_min_similarity
+            (1.0 - distance_value, chunk, document)
+            for chunk, document, distance_value in vector_rows
+            if distance_value is not None
+            and (1.0 - distance_value) >= settings.rag_min_similarity
         ]
     else:
         # SQLite is retained for fast isolated unit tests; production uses pgvector.
