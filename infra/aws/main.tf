@@ -312,8 +312,8 @@ resource "aws_iam_role_policy" "read_parameters" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect   = "Allow"
-      Action   = ["ssm:GetParameters"]
+      Effect = "Allow"
+      Action = ["ssm:GetParameters"]
       Resource = concat(
         [aws_ssm_parameter.database_url.arn, aws_ssm_parameter.jwt_secret.arn],
         local.worker_secret_arns
