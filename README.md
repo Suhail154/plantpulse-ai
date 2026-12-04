@@ -298,6 +298,7 @@ The robust z-score expresses how far a reading is from the historical median in 
 
 ### Important limitations
 
+- Analysis is currently started manually through the API; automatic scheduled or streaming scoring has not been implemented yet.
 - The current detector is univariate: it evaluates each sensor independently.
 - It does not understand operating modes, load, speed, ambient temperature, maintenance events, or correlated sensor behavior.
 - A statistical outlier is not automatically a machine fault. Start/stop events, process changes, sensor calibration, and bad wiring can also cause outliers.
@@ -352,7 +353,8 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M2.1 — MQTT broker, QoS 1 ingestion worker, and edge publisher example
 - [x] M2.2 — TLS/authentication configuration, per-device ACL template, durable edge spool, and spool tests
 - [x] M2.3 — OPC-UA read-only polling gateway and connectivity status API (live server commissioning pending)
-- [x] M3 — Explainable rolling robust-statistics anomaly detection, persistent alerts, and acknowledgement API (equipment-specific validation pending)
+- [x] M3.1 — Explainable rolling robust-statistics anomaly detection, persistent alerts, and acknowledgement API (equipment-specific validation pending)
+- [ ] M3.2 — Scheduled/streaming scoring, sensor-specific operating thresholds, and alert notifications
 - [ ] M4 — Maintenance knowledge base and cited RAG assistant
 - [ ] M5 — Work orders, analytics, and cloud + factory deployment
 
