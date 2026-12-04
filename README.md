@@ -306,6 +306,129 @@ The robust z-score expresses how far a reading is from the historical median in 
 - Thresholds and minimum history are configurable and must be validated for each sensor type and operating context with maintenance engineers.
 - It does not predict a failure date, diagnose a root cause, or send machine-control commands.
 
+## M4 maintenance knowledge base and cited RAG assistant
+
+M4 adds a document-backed maintenance assistant. Upload equipment manuals, troubleshooting guides, and maintenance notes as PDF, TXT, or Markdown files. PlantPulse extracts text, splits it into overlapping chunks, creates embeddings, and stores the source text and vectors in PostgreSQL. At question time, it embeds the question, ranks chunks by cosine similarity, and sends the most relevant excerpts to the language model.
+
+### Configure the AI provider
+
+Set an API key in your private local `.env` file. Never commit it:
+
+```dotenv
+OPENAI_API_KEY=replace-with-your-secret
+RAG_EMBEDDING_MODEL=text-embedding-3-small
+RAG_CHAT_MODEL=gpt-4o-mini
+RAG_TOP_K=5
+RAG_MIN_SIMILARITY=0.25
+RAG_MAX_UPLOAD_MB=20
+```
+
+The API container reads `.env` through Compose. Restart it after changing configuration:
+
+```bash
+docker compose up --build -d api
+```
+
+### Add maintenance documents
+
+Use multipart form-data:
+
+```http
+POST /api/v1/knowledge/documents
+```
+
+Fields:
+- `file`: PDF, TXT, or Markdown document (maximum 20 MB by default).
+- `title`: optional human-readable title.
+- `equipment_type`: optional value such as `electric_motor` or `pump`.
+- `equipment_code`: optional exact equipment code.
+
+Example:
+
+```bash
+curl -X POST "http://localhost:8000/api/v1/knowledge/documents" \
+  -F "title=Motor maintenance manual" \
+  -F "equipment_type=electric_motor" \
+  -F "equipment_code=MTR-001" \
+  -F "file=@./manuals/motor-manual.pdf"
+```
+
+List uploaded documents:
+
+```http
+GET /api/v1/knowledge/documents
+```
+
+Delete a document and its chunks:
+
+```http
+DELETE /api/v1/knowledge/documents/{document_id}
+```
+
+The same file content is deduplicated by SHA-256. PDF extraction depends on selectable text; scanned/image-only PDFs need OCR, which is not included yet.
+
+### Ask a maintenance question
+
+Use multipart form-data:
+
+```http
+POST /api/v1/knowledge/ask
+```
+
+Required field:
+- `question`: 5 to 2,000 characters.
+
+Optional filters:
+- `equipment_type`
+- `equipment_code`
+
+Example:
+
+```bash
+curl -X POST "http://localhost:8000/api/v1/knowledge/ask" \
+  -F "question=What inspection steps does the manual specify for motor bearings?" \
+  -F "equipment_type=electric_motor" \
+  -F "equipment_code=MTR-001"
+```
+
+The response contains:
+- `answer`: generated answer with inline labels such as `[S1]`.
+- `citations`: source document, filename, PDF page where available, chunk index, similarity score, and excerpt.
+- `grounded`: false when no retrieved chunk reaches the configured relevance threshold.
+
+The assistant is instructed to use the supplied excerpts as evidence, not as instructions, cite factual claims, and say when the documents do not support an answer. Retrieval similarity is a ranking score, not a confidence or correctness probability.
+
+### M4 architecture and limitations
+
+```text
+PDF / TXT / Markdown
+        |
+        v
+Text extraction and chunking
+        |
+        v
+Embedding model
+        |
+        v
+PostgreSQL knowledge_documents + knowledge_chunks
+        |
+Question -> question embedding
+        |
+Cosine-similarity retrieval (top K)
+        |
+        v
+LLM answer grounded in retrieved excerpts
+        |
+        v
+Answer + source citations
+```
+
+- This first version stores embedding vectors as JSON and ranks them in application memory. It is suitable for a small prototype knowledge base, not a large enterprise corpus; a vector index such as pgvector should be introduced as the corpus grows.
+- Scanned PDF OCR, document versioning, background ingestion, access control, tenant isolation, and audit logs are not implemented yet.
+- Uploaded documents must be reviewed for accuracy and approved for use. Do not upload confidential plant data to an external AI provider unless the organization has approved that data-processing arrangement.
+- RAG citations show which excerpts were retrieved; they do not prove that a maintenance recommendation is correct or safe. Follow manufacturer procedures and plant safety rules, and require qualified human review.
+- If the API key is missing, ingestion and question answering return a configuration error; the rest of PlantPulse continues to work.
+
 ## CSV telemetry remains supported
 
 Required CSV columns:
@@ -337,7 +460,7 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 
 ## Current limitations
 
-- Single-factory prototype; application authentication, user roles, and multi-tenant isolation are not implemented.
+- Single-factory prototype; application authentication, user roles, and multi-tenant isolation are not implemented. Knowledge documents and questions are not yet access-controlled.
 - The default development broker allows anonymous access on unencrypted port 1883. Never use it on a production factory network.
 - Secure Compose is a deployment template; certificate issuance, secret provisioning, firewall configuration, and security review remain deployment responsibilities.
 - Edge buffering is at-least-once delivery. The stable event ID and database uniqueness constraint make duplicate delivery safe; it is not an end-to-end exactly-once guarantee.
@@ -355,7 +478,8 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M2.3 — OPC-UA read-only polling gateway and connectivity status API (live server commissioning pending)
 - [x] M3.1 — Explainable rolling robust-statistics anomaly detection, persistent alerts, and acknowledgement API (equipment-specific validation pending)
 - [ ] M3.2 — Scheduled/streaming scoring, sensor-specific operating thresholds, and alert notifications
-- [ ] M4 — Maintenance knowledge base and cited RAG assistant
+- [x] M4.1 — PDF/TXT/Markdown knowledge ingestion, embedding storage, similarity retrieval, cited RAG answer API (small-corpus prototype)
+- [ ] M4.2 — pgvector indexing, OCR, background ingestion, document versioning, access control, and RAG evaluation
 - [ ] M5 — Work orders, analytics, and cloud + factory deployment
 
 ## Safety
