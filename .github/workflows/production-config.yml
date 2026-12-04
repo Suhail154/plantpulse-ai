@@ -6,6 +6,7 @@ on:
       - "docker-compose.production.yml"
       - "frontend/Dockerfile"
       - "backend/Dockerfile"
+      - "backend/Dockerfile"
       - "infrastructure/nginx/**"
       - "infrastructure/mosquitto/**"
       - ".env.production.example"
@@ -15,6 +16,7 @@ on:
     paths:
       - "docker-compose.production.yml"
       - "frontend/Dockerfile"
+      - "backend/Dockerfile"
       - "infrastructure/nginx/**"
       - "infrastructure/mosquitto/**"
       - ".env.production.example"
@@ -30,5 +32,7 @@ jobs:
         run: |
           cp .env.production.example .env.production
           docker compose --env-file .env.production -f docker-compose.production.yml config --quiet
+      - name: Build production backend image
+        run: docker build -f backend/Dockerfile -t plantpulse-backend:ci backend
       - name: Build production frontend image
         run: docker build -f frontend/Dockerfile -t plantpulse-frontend:ci .
