@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -146,23 +146,30 @@ def list_reorder_alerts(
     offset: int = Query(default=0, ge=0),
     user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
+    reserved_expr = select(func.coalesce(func.sum(
+        WorkOrderPartReservation.quantity_reserved - WorkOrderPartReservation.quantity_consumed
+    ), 0)).where(
+        WorkOrderPartReservation.factory_id == user.factory_id,
+        WorkOrderPartReservation.part_id == PartInventory.id,
+        WorkOrderPartReservation.status == "active",
+    ).scalar_subquery()
     parts = db.scalars(select(PartInventory).where(
         PartInventory.factory_id == user.factory_id,
         PartInventory.reorder_level > 0,
+        PartInventory.quantity_on_hand - reserved_expr <= PartInventory.reorder_level,
     ).order_by(PartInventory.name).limit(limit).offset(offset)).all()
     alerts = []
     for part in parts:
         reserved = reserved_quantity(db, user.factory_id, part.id)
         available = Decimal(part.quantity_on_hand) - reserved
-        if available <= Decimal(part.reorder_level):
-            alerts.append({
-                "part_id": str(part.id), "part_number": part.part_number,
-                "name": part.name, "unit": part.unit,
-                "quantity_on_hand": float(part.quantity_on_hand),
-                "reserved_quantity": float(reserved), "available_quantity": float(available),
-                "reorder_level": float(part.reorder_level),
-                "shortfall": float(max(Decimal("0"), Decimal(part.reorder_level) - available)),
-            })
+        alerts.append({
+            "part_id": str(part.id), "part_number": part.part_number,
+            "name": part.name, "unit": part.unit,
+            "quantity_on_hand": float(part.quantity_on_hand),
+            "reserved_quantity": float(reserved), "available_quantity": float(available),
+            "reorder_level": float(part.reorder_level),
+            "shortfall": float(max(Decimal("0"), Decimal(part.reorder_level) - available)),
+        })
     return {"items": alerts, "count": len(alerts),
             "note": "Available quantity excludes active work-order reservations. These are reorder-point alerts, not automatically generated purchase orders."}
 
