@@ -75,6 +75,8 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
         role="factory_admin",
     )
     db.add(user)
+    db.flush()
+    record_audit(db, factory_id=factory.id, actor_user_id=user.id, action="factory.registered", resource_type="factory", resource_id=str(factory.id), details={"factory_name": factory.name, "admin_email": user.email})
     db.commit()
     db.refresh(user)
     return {
