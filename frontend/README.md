@@ -30,3 +30,5 @@ Set `VITE_API_URL` to the backend API root, for example `http://localhost:8000/a
 - Parts inventory, stock adjustments, reorder alerts, supplier directory and purchase-order receipt workflow
 
 The UI displays API-backed readings and records. The overview's weekly activity sparkline is sample presentation data and is labelled accordingly. No UI feature sends control commands to industrial equipment.
+
+- Work-order cost panel: spare-part reservations, consumption, technician labor entries and cost breakdowns
