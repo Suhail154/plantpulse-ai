@@ -203,9 +203,10 @@ def complete_maintenance_checklist(work_order_id: uuid.UUID, payload: ChecklistC
     if len(supplied) != len(payload.completed_items) or not supplied.issubset(expected):
         raise HTTPException(status_code=422, detail="Completed items must be unique items from the work-order checklist.")
     order.maintenance_checklist_completed_items = sorted(supplied)
+    order.maintenance_checklist_notes = payload.notes.strip() if payload.notes else None
     record_audit(db, factory_id=user.factory_id, actor_user_id=user.id,
         action="maintenance_checklist.updated", resource_type="work_order",
         resource_id=str(order.id), details={"completed_count": len(supplied), "total_count": len(expected)})
     db.commit()
     return {"work_order_id": str(order.id), "completed_items": sorted(supplied),
-            "remaining_items": sorted(expected - supplied), "notes_recorded": bool(payload.notes)}
+            "remaining_items": sorted(expected - supplied), "notes_recorded": bool(order.maintenance_checklist_notes), "notes": order.maintenance_checklist_notes}
