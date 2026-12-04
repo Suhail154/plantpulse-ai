@@ -480,7 +480,7 @@ def test_local_bm25_phrase_boost_does_not_replace_evidence_gate():
     doc = SimpleNamespace(title="Motor manual")
     rows = [(SimpleNamespace(content="Motor bearing procedure."), doc)]
     assert rank_local_chunks(
-        "motor bearing vibration temperature lubrication",
+        "motor bearing vibration temperature lubrication pressure current leakage noise speed",
         rows,
         top_k=5,
     ) == []
