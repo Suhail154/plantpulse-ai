@@ -79,3 +79,68 @@ def test_embedding_vector_uses_json_for_sqlite_and_vector_for_postgres():
     expression = KnowledgeChunk.embedding.cosine_distance([0.0] * 1536)
     sql = str(select(expression).compile(dialect=postgresql.dialect()))
     assert "<=>" in sql
+
+
+def test_extract_text_uses_ocr_for_scanned_pdf_pages(monkeypatch):
+    import sys
+    import types
+    from pypdf import PdfWriter
+    from app.config import settings
+    from app.rag_service import extract_text
+
+    pdf_buffer = BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    writer.write(pdf_buffer)
+
+    class FakeBitmap:
+        def to_pil(self):
+            return object()
+
+        def close(self):
+            pass
+
+    class FakePage:
+        def render(self, scale):
+            assert scale == settings.rag_ocr_dpi / 72
+            return FakeBitmap()
+
+        def close(self):
+            pass
+
+    class FakePdfDocument:
+        def __init__(self, raw):
+            self.raw = raw
+
+        def __getitem__(self, index):
+            assert index == 0
+            return FakePage()
+
+        def close(self):
+            pass
+
+    fake_pdfium = types.SimpleNamespace(PdfDocument=FakePdfDocument)
+    fake_tesseract = types.SimpleNamespace(
+        image_to_string=lambda image, lang: "Scanned bearing maintenance procedure"
+    )
+    monkeypatch.setitem(sys.modules, "pypdfium2", fake_pdfium)
+    monkeypatch.setitem(sys.modules, "pytesseract", fake_tesseract)
+    monkeypatch.setattr(settings, "rag_ocr_enabled", True)
+
+    extracted = extract_text("scanned-manual.pdf", "application/pdf", pdf_buffer.getvalue())
+    assert extracted == [(1, "Scanned bearing maintenance procedure")]
+
+
+def test_extract_text_skips_ocr_when_disabled(monkeypatch):
+    from pypdf import PdfWriter
+    from app.config import settings
+    from app.rag_service import extract_text
+
+    pdf_buffer = BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    writer.write(pdf_buffer)
+    monkeypatch.setattr(settings, "rag_ocr_enabled", False)
+
+    extracted = extract_text("scanned-manual.pdf", "application/pdf", pdf_buffer.getvalue())
+    assert extracted == []
