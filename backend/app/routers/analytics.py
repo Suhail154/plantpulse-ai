@@ -1,11 +1,11 @@
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import AnomalyEvent, DowntimeEvent, Equipment, Sensor, User, WorkOrder
+from app.models import AnomalyEvent, DowntimeEvent, Equipment, PreventiveMaintenancePlan, Sensor, SensorReading, User, WorkOrder
 from app.routers.auth import get_current_user
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
@@ -123,3 +123,142 @@ def analytics_failures(start: datetime | None = None, end: datetime | None = Non
         {"equipment_code": code, "equipment_name": name, "sensor_code": sensor, "severity": severity, "anomaly_count": count}
         for (code, name, sensor, severity), count in sorted(grouped.items())],
         "note": "Counts are anomaly detections, not confirmed equipment failures."}
+
+
+@router.get("/equipment-health")
+def equipment_health(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Operational condition summary; deliberately not a predictive health score."""
+    now = datetime.now(timezone.utc)
+    equipment_rows = db.scalars(
+        select(Equipment).where(Equipment.factory_id == user.factory_id)
+        .order_by(Equipment.equipment_code)
+    ).all()
+    if not equipment_rows:
+        return {"generated_at": now, "items": [], "summary": {
+            "total": 0, "attention": 0, "monitoring": 0, "no_telemetry": 0, "normal": 0,
+            "open_anomalies": 0, "open_downtime": 0, "open_work_orders": 0,
+            "overdue_work_orders": 0, "preventive_due": 0,
+        }}
+
+    equipment_ids = [item.id for item in equipment_rows]
+    latest_readings = db.execute(
+        select(Sensor.equipment_id, Sensor.id, Sensor.sensor_code, Sensor.measurement_type,
+               Sensor.unit, SensorReading.value, SensorReading.recorded_at, SensorReading.source)
+        .join(SensorReading, SensorReading.sensor_id == Sensor.id)
+        .where(Sensor.equipment_id.in_(equipment_ids))
+        .order_by(Sensor.equipment_id, Sensor.sensor_code, SensorReading.recorded_at.desc())
+    ).all()
+    latest_by_sensor = {}
+    for row in latest_readings:
+        latest_by_sensor.setdefault(row.id, row)
+
+    anomaly_rows = db.execute(
+        select(Sensor.equipment_id, AnomalyEvent.severity, func.count(AnomalyEvent.id))
+        .join(Sensor, Sensor.id == AnomalyEvent.sensor_id)
+        .where(Sensor.equipment_id.in_(equipment_ids), AnomalyEvent.status == "open")
+        .group_by(Sensor.equipment_id, AnomalyEvent.severity)
+    ).all()
+    anomalies_by_equipment = {}
+    for equipment_id, severity, count in anomaly_rows:
+        anomalies_by_equipment.setdefault(equipment_id, {"total": 0, "critical": 0, "high": 0, "medium": 0, "low": 0})
+        anomalies_by_equipment[equipment_id]["total"] += count
+        if severity in anomalies_by_equipment[equipment_id]:
+            anomalies_by_equipment[equipment_id][severity] += count
+
+    downtime_rows = db.execute(
+        select(DowntimeEvent.equipment_id, func.count(DowntimeEvent.id))
+        .where(DowntimeEvent.factory_id == user.factory_id,
+               DowntimeEvent.equipment_id.in_(equipment_ids), DowntimeEvent.restored_at.is_(None))
+        .group_by(DowntimeEvent.equipment_id)
+    ).all()
+    downtime_by_equipment = dict(downtime_rows)
+
+    active_orders = db.scalars(select(WorkOrder).where(
+        WorkOrder.factory_id == user.factory_id, WorkOrder.equipment_id.in_(equipment_ids),
+        WorkOrder.status.notin_({"completed", "cancelled"})
+    )).all()
+    orders_by_equipment = {}
+    for order in active_orders:
+        bucket = orders_by_equipment.setdefault(order.equipment_id, {"open": 0, "overdue": 0, "high_priority": 0})
+        bucket["open"] += 1
+        if order.due_at is not None and _utc(order.due_at) < now:
+            bucket["overdue"] += 1
+        if order.priority in {"critical", "high"}:
+            bucket["high_priority"] += 1
+
+    plans = db.scalars(select(PreventiveMaintenancePlan).where(
+        PreventiveMaintenancePlan.factory_id == user.factory_id,
+        PreventiveMaintenancePlan.equipment_id.in_(equipment_ids),
+        PreventiveMaintenancePlan.is_active.is_(True),
+    )).all()
+    plans_by_equipment = {}
+    for plan in plans:
+        bucket = plans_by_equipment.setdefault(plan.equipment_id, {"active": 0, "calendar_due": 0, "next_due_at": None})
+        bucket["active"] += 1
+        if plan.next_due_at is not None:
+            due = _utc(plan.next_due_at)
+            if due <= now:
+                bucket["calendar_due"] += 1
+            if bucket["next_due_at"] is None or due < bucket["next_due_at"]:
+                bucket["next_due_at"] = due.isoformat()
+
+    items = []
+    summary = {"total": len(equipment_rows), "attention": 0, "monitoring": 0,
+               "no_telemetry": 0, "normal": 0, "open_anomalies": 0,
+               "open_downtime": 0, "open_work_orders": 0,
+               "overdue_work_orders": 0, "preventive_due": 0}
+    for equipment in equipment_rows:
+        sensors = [row for row in latest_by_sensor.values() if row.equipment_id == equipment.id]
+        anomaly = anomalies_by_equipment.get(equipment.id, {"total": 0, "critical": 0, "high": 0, "medium": 0, "low": 0})
+        downtime = downtime_by_equipment.get(equipment.id, 0)
+        orders = orders_by_equipment.get(equipment.id, {"open": 0, "overdue": 0, "high_priority": 0})
+        maintenance = plans_by_equipment.get(equipment.id, {"active": 0, "calendar_due": 0, "next_due_at": None})
+        reasons = []
+        if downtime:
+            reasons.append("open_downtime")
+        if anomaly["critical"]:
+            reasons.append("critical_anomaly")
+        if anomaly["high"]:
+            reasons.append("high_anomaly")
+        if orders["overdue"]:
+            reasons.append("overdue_work_order")
+        if maintenance["calendar_due"]:
+            reasons.append("preventive_maintenance_due")
+        if reasons:
+            status = "attention"
+        elif not sensors:
+            status = "no_telemetry"
+            reasons.append("no_sensor_readings")
+        elif anomaly["total"] or orders["open"]:
+            status = "monitoring"
+            if anomaly["total"]:
+                reasons.append("open_anomaly")
+            if orders["open"]:
+                reasons.append("open_work_order")
+        else:
+            status = "normal"
+
+        latest = max(sensors, key=lambda row: _utc(row.recorded_at)) if sensors else None
+        items.append({
+            "equipment_id": str(equipment.id), "equipment_code": equipment.equipment_code,
+            "name": equipment.name, "equipment_type": equipment.equipment_type.value if hasattr(equipment.equipment_type, "value") else str(equipment.equipment_type),
+            "location": equipment.location, "equipment_status": equipment.status.value if hasattr(equipment.status, "value") else str(equipment.status),
+            "condition_status": status, "reason_codes": reasons,
+            "sensor_count": len(equipment.sensors), "sensors_with_readings": len(sensors),
+            "latest_reading_at": latest.recorded_at if latest else None,
+            "latest_reading_source": latest.source if latest else None,
+            "latest_sensors": [{"sensor_code": row.sensor_code, "measurement_type": row.measurement_type,
+                                "value": row.value, "unit": row.unit, "recorded_at": row.recorded_at,
+                                "source": row.source} for row in sorted(sensors, key=lambda x: x.sensor_code)],
+            "open_anomalies": anomaly, "open_downtime_events": downtime,
+            "work_orders": orders, "preventive_maintenance": maintenance,
+        })
+        summary[status] += 1
+        summary["open_anomalies"] += anomaly["total"]
+        summary["open_downtime"] += downtime
+        summary["open_work_orders"] += orders["open"]
+        summary["overdue_work_orders"] += orders["overdue"]
+        summary["preventive_due"] += maintenance["calendar_due"]
+
+    return {"generated_at": now, "items": items, "summary": summary,
+            "interpretation": "Condition status is a transparent operational attention indicator, not an ML health score, failure probability, or remaining-useful-life estimate. Only calendar preventive due dates are included; runtime-hour plans are not inferred here."}
