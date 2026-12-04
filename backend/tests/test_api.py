@@ -849,9 +849,14 @@ def test_sla_policy_configures_work_order_targets_and_first_response(client):
     assert updated.json()["is_custom"] is True
 
     equipment_id = create_motor_and_sensor(client)
+    technician = client.post("/api/v1/auth/users", json={
+        "full_name": "SLA Technician", "email": "sla-tech@test.example",
+        "password": "Strong-SLA-Tech-Password-123!", "role": "technician",
+    })
+    assert technician.status_code == 201, technician.text
     order_response = client.post("/api/v1/work-orders", json={
         "equipment_id": equipment_id, "title": "Inspect critical motor",
-        "priority": "critical",
+        "priority": "critical", "assigned_to_user_id": technician.json()["id"],
     })
     assert order_response.status_code == 201, order_response.text
     order = order_response.json()
