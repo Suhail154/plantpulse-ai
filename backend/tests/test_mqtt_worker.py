@@ -7,7 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base
-from app.models import Equipment, EquipmentType, Sensor
+from app.models import Equipment, EquipmentType, Factory, Sensor
 from app import mqtt_worker
 
 
@@ -21,7 +21,11 @@ def mqtt_db(monkeypatch):
     Base.metadata.create_all(bind=engine)
     TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     with TestingSession() as db:
+        factory = Factory(name="MQTT Test Factory", slug="mqtt-test-factory")
+        db.add(factory)
+        db.flush()
         equipment = Equipment(
+            factory_id=factory.id,
             equipment_code="MQTT-MTR-01",
             name="MQTT test motor",
             equipment_type=EquipmentType.electric_motor,
