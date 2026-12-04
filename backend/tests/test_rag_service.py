@@ -1,3 +1,5 @@
+from io import BytesIO
+
 from app.rag_service import content_hash, cosine_similarity, extract_text, split_into_chunks
 
 
