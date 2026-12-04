@@ -23,6 +23,8 @@ This checklist distinguishes code-level checks from tasks that require an actual
 - [ ] Validate a knowledge-volume restore on a separate test deployment and move backups off-host encrypted.
 - [x] Both local and production PostgreSQL services use a pgvector-enabled PostgreSQL 16 image.
 - [x] Disposable local Compose smoke-test workflow and black-box API test script exist.
+- [x] Free scheduled Python and frontend dependency audits are configured; weekly Dependabot updates cover pip, npm and GitHub Actions.
+- [x] Latest dependency audit passed after upgrading FastAPI and cryptography constraints (workflow run `47415249365`).
 - [x] Local preview release notes document included capabilities and limitations.
 - [x] Release-candidate verification evidence recorded: backend + PostgreSQL/pgvector run `47414037396`; frontend build run `47412600430`; production Compose config/build run `47413856360`; local Compose smoke run `47414037507`.
 - [x] Local Compose smoke test passed: GitHub Actions run `47414037507` on commit `b93e7bcaebc34d5ddfffbbd0339374614f469629`.
@@ -41,6 +43,8 @@ This checklist distinguishes code-level checks from tasks that require an actual
 Earlier local Compose smoke attempts exposed two defects (the plain PostgreSQL image lacked pgvector, and PostgreSQL insert rowcount was not reliable). Both were corrected; the successful smoke run above exercised API readiness, registration, equipment/sensor creation, CSV ingestion, work-order creation and equipment-context retrieval using synthetic records. This is CI evidence for a local preview, not a production deployment or factory acceptance.
 
 ## 2. Security and identity — deployment blockers
+
+Automated dependency audits are an early-warning control, not a substitute for a full security assessment. The audit workflow runs `pip-audit` against backend runtime requirements and `npm audit --audit-level=high` against a generated frontend lockfile. Dependabot checks pip, npm and GitHub Actions weekly. Review and test every proposed update before merging; do not auto-deploy dependency updates.
 
 - [ ] Independent security review of authentication, authorization, tenant isolation and audit logging.
 - [ ] Decide and implement refresh-token/session revocation and password-reset policies if required by the deployment.
