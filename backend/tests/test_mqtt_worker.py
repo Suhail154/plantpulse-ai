@@ -96,3 +96,33 @@ def test_mqtt_rejects_invalid_topic_and_non_finite_value(mqtt_db):
         mqtt_worker.persist_message("other/topic", payload)
     with pytest.raises(ValueError, match="finite"):
         mqtt_worker.persist_message("plantpulse/v1/MQTT-MTR-TEMP/telemetry", payload)
+
+def test_mqtt_security_configures_credentials_and_ca(monkeypatch):
+    calls = {}
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_username", "ingestor")
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_password", "secret")
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_tls_enabled", True)
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_tls_ca_cert", "/certs/ca.crt")
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_tls_certfile", None)
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_tls_keyfile", None)
+
+    class FakeClient:
+        def username_pw_set(self, username, password):
+            calls["credentials"] = (username, password)
+
+        def tls_set(self, **kwargs):
+            calls["tls"] = kwargs
+
+    mqtt_worker.configure_mqtt_security(FakeClient())
+    assert calls["credentials"] == ("ingestor", "secret")
+    assert calls["tls"]["ca_certs"] == "/certs/ca.crt"
+
+
+def test_mqtt_tls_requires_ca_certificate(monkeypatch):
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_username", None)
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_password", None)
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_tls_enabled", True)
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_tls_ca_cert", None)
+
+    with pytest.raises(ValueError, match="MQTT_TLS_CA_CERT"):
+        mqtt_worker.configure_mqtt_security(object())
