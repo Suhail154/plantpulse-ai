@@ -24,7 +24,8 @@ This checklist distinguishes code-level checks from tasks that require an actual
 - [x] Both local and production PostgreSQL services use a pgvector-enabled PostgreSQL 16 image.
 - [x] Disposable local Compose smoke-test workflow and black-box API test script exist.
 - [x] Local preview release notes document included capabilities and limitations.
-- [ ] Complete a successful local Compose smoke-test workflow and retain its run URL.
+- [x] Release-candidate verification evidence recorded: backend + PostgreSQL/pgvector run `47414037396`; frontend build run `47412600430`; production Compose config/build run `47413856360`; local Compose smoke run `47414037507`.
+- [x] Local Compose smoke test passed: GitHub Actions run `47414037507` on commit `b93e7bcaebc34d5ddfffbbd0339374614f469629`.
 - [ ] Run the complete latest CI matrix after the final release-candidate commit and record the run URLs.
 - [ ] Run the production Docker Compose configuration validation on the target host.
 
