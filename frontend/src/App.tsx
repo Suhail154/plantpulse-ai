@@ -289,6 +289,7 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
  const [equipment,setEquipment]=useState<Equipment[]>([]);
  const [selectedEquipmentId,setSelectedEquipmentId]=useState("");
  const [question,setQuestion]=useState("");
+ const [includeUnapproved,setIncludeUnapproved]=useState(false);
  const [answer,setAnswer]=useState<any>(null);
  const [file,setFile]=useState<File|null>(null);
  const [documentTitle,setDocumentTitle]=useState("");
@@ -417,7 +418,7 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
  async function ask(){
   if(!question.trim())return;
   setBusy(true);setError("");setNotice("");setAnswer(null);
-  try{const data=new FormData();data.append("question",question);if(selectedEquipment){data.append("equipment_type",selectedEquipment.equipment_type);data.append("equipment_code",selectedEquipment.equipment_code);}const result=await api<any>("/knowledge/ask",{method:"POST",body:data});setAnswer(result);}
+  try{const data=new FormData();data.append("question",question);data.append("include_unapproved",String(includeUnapproved));if(selectedEquipment){data.append("equipment_type",selectedEquipment.equipment_type);data.append("equipment_code",selectedEquipment.equipment_code);}const result=await api<any>("/knowledge/ask",{method:"POST",body:data});setAnswer(result);}
   catch(e){setError(e instanceof Error?e.message:"Unable to ask the assistant.");}
   finally{setBusy(false);}
  }
@@ -468,8 +469,10 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
     </label>
     <p className="text-[11px] muted mt-2">{selectedEquipment?"New uploads will be tagged to this asset; searches prioritize its current manual and compatible factory-wide documents.":"Uploads without an asset selection remain factory-wide; searches cover current factory documents."}</p>
     <textarea className="field mt-3" rows={4} maxLength={2000} placeholder="Ask about a maintenance procedure, component, or symptom…" value={question} onChange={e=>setQuestion(e.target.value)}/>
+    {canManage&&<label className="flex items-center gap-2 text-xs muted mt-3"><input type="checkbox" checked={includeUnapproved} onChange={e=>setIncludeUnapproved(e.target.checked)}/> Include pending manuals for review only (not approved procedures)</label>}
+    <p className="text-[11px] muted mt-2">{includeUnapproved?"Review mode includes approved and pending manuals; archived manuals remain excluded.":"Standard mode searches approved manuals only."}</p>
     <button className="btn-primary mt-3 w-full" disabled={busy||!question.trim()} onClick={ask}>{busy?"Working…":"Search maintenance documents"}</button>
-    {answer&&<div className="mt-5 bg-[#0b1523] rounded-xl p-4 border border-[#29394e]"><div className="flex justify-between"><b className="text-sm">Retrieved response</b><Status value={answer.grounded?"active":"open"}/></div><p className="text-sm text-slate-300 whitespace-pre-wrap mt-3">{answer.answer}</p>{answer.citations?.length>0&&<div className="mt-4 border-t border-slate-700 pt-3"><div className="text-xs font-bold text-teal-300 mb-2">SOURCES</div>{answer.citations.map((c:any,i:number)=><div className="text-xs text-slate-400 mb-2" key={i}>[{c.citation||"S"+(i+1)}] {c.document_title||c.filename} · v{c.document_version??"—"} · {c.equipment_code||c.equipment_type||"Factory-wide"} · page {c.page_number??"—"} · {c.score_type||"retrieval score"} {c.retrieval_score}</div>)}</div>}</div>}
+    {answer&&<div className="mt-5 bg-[#0b1523] rounded-xl p-4 border border-[#29394e]"><div className="flex justify-between"><b className="text-sm">Retrieved response</b><Status value={answer.grounded?"active":"open"}/></div><p className="text-sm text-slate-300 whitespace-pre-wrap mt-3">{answer.answer}</p>{answer.citations?.length>0&&<div className="mt-4 border-t border-slate-700 pt-3"><div className="text-xs font-bold text-teal-300 mb-2">SOURCES</div>{answer.citations.map((c:any,i:number)=><div className="text-xs text-slate-400 mb-2" key={i}>[{c.citation||"S"+(i+1)}] {c.document_title||c.filename} · v{c.document_version??"—"} · {c.document_status||"status unknown"} · {c.equipment_code||c.equipment_type||"Factory-wide"} · page {c.page_number??"—"} · {c.score_type||"retrieval score"} {c.retrieval_score}</div>)}</div>}</div>}
    </div>
   </div>
   {notice&&<p className="text-sm text-teal-300 mt-4">{notice}</p>}
