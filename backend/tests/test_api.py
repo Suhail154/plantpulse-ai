@@ -959,3 +959,38 @@ def test_preventive_plan_requires_valid_interval_and_runtime_sensor(client):
         "interval_runtime_hours": 250, "next_due_runtime_hours": 1000,
     })
     assert missing_runtime_sensor.status_code == 422
+
+
+def test_factory_admin_can_list_only_safe_team_fields(client):
+    created = client.post("/api/v1/auth/users", json={
+        "full_name": "Maintenance Engineer",
+        "email": "engineer-directory@test.example",
+        "password": "Strong-Engineer-Password-123!",
+        "role": "maintenance_engineer",
+    })
+    assert created.status_code == 201
+    response = client.get("/api/v1/auth/users")
+    assert response.status_code == 200
+    engineer = next(row for row in response.json() if row["email"] == "engineer-directory@test.example")
+    assert engineer["role"] == "maintenance_engineer"
+    assert engineer["is_active"] is True
+    assert "password" not in engineer
+    assert "password_hash" not in engineer
+
+
+def test_non_admin_cannot_list_factory_team(client):
+    created = client.post("/api/v1/auth/users", json={
+        "full_name": "Factory Technician",
+        "email": "technician-directory@test.example",
+        "password": "Strong-Technician-Password-123!",
+        "role": "technician",
+    })
+    assert created.status_code == 201
+    login = client.post("/api/v1/auth/token", data={
+        "username": "technician-directory@test.example",
+        "password": "Strong-Technician-Password-123!",
+    })
+    assert login.status_code == 200
+    client.headers["Authorization"] = "Bearer " + login.json()["access_token"]
+    response = client.get("/api/v1/auth/users")
+    assert response.status_code == 403
