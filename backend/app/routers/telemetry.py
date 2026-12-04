@@ -108,7 +108,7 @@ async def upload_telemetry_csv(file: UploadFile = File(...), user: User = Depend
         if dialect == "postgresql":
             statement = pg_insert(SensorReading).values(candidates).on_conflict_do_nothing(index_elements=["factory_id", "event_id"])
         elif dialect == "sqlite":
-            statement = sqlite_insert(SensorReading).values(candidates).on_conflict_do_nothing(index_elements=["event_id"])
+            statement = sqlite_insert(SensorReading).values(candidates).on_conflict_do_nothing(index_elements=["factory_id", "event_id"])
         else:
             raise HTTPException(status_code=500, detail="Telemetry ingestion is not supported by this database dialect.")
         try:
