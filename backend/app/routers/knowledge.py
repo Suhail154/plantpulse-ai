@@ -27,8 +27,8 @@ async def upload_knowledge_document(
     equipment_code: str | None = Form(default=None),
     db: Session = Depends(get_db),
 ):
-    raw = await file.read()
     max_bytes = settings.rag_max_upload_mb * 1024 * 1024
+    raw = await file.read(max_bytes + 1)
     if not raw:
         raise HTTPException(status_code=400, detail="The uploaded file is empty.")
     if len(raw) > max_bytes:
