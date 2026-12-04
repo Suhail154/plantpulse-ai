@@ -553,6 +553,9 @@ def test_text_extraction_reports_diagnostics():
     assert report["ocr_pages"] == 0
     assert report["pages"][0]["method"] == "text"
     assert report["pages"][0]["characters"] > 0
+    assert report["quality_status"] == "review_recommended"
+    assert any(check["code"] == "very_little_text" for check in report["quality_checks"])
+    assert report["total_extracted_characters"] == len("Motor bearing inspection procedure.")
 
 
 def test_pdf_extraction_reports_page_methods_and_ocr_attempts(monkeypatch):
@@ -609,3 +612,38 @@ def test_pdf_extraction_reports_page_methods_and_ocr_attempts(monkeypatch):
     assert report["ocr_pages"] == 1
     assert report["pages"][0]["method"] == "ocr"
     assert report["pages"][0]["ocr_attempted"] is True
+
+
+
+def test_extraction_quality_check_does_not_flag_substantial_text():
+    from app.rag_service import _add_extraction_quality_checks
+
+    report = _add_extraction_quality_checks({
+        "format": "text",
+        "total_pages": 1,
+        "text_pages": 1,
+        "ocr_pages": 0,
+        "empty_pages": 0,
+        "pages": [{"page_number": None, "method": "text", "characters": 500, "ocr_attempted": False}],
+    })
+    assert report["quality_status"] == "no_obvious_extraction_issues"
+    assert report["quality_checks"] == []
+
+
+def test_extraction_quality_check_flags_empty_and_sparse_pdf_pages():
+    from app.rag_service import _add_extraction_quality_checks
+
+    report = _add_extraction_quality_checks({
+        "format": "pdf",
+        "total_pages": 2,
+        "text_pages": 1,
+        "ocr_pages": 0,
+        "empty_pages": 1,
+        "pages": [
+            {"page_number": 1, "method": "text", "characters": 12, "ocr_attempted": False},
+            {"page_number": 2, "method": "no_text", "characters": 0, "ocr_attempted": True},
+        ],
+    })
+    codes = {check["code"] for check in report["quality_checks"]}
+    assert codes == {"very_little_text", "empty_pages", "sparse_pages"}
+    assert report["quality_status"] == "review_recommended"
