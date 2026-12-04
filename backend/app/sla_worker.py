@@ -53,7 +53,8 @@ def process_sla_breaches(db) -> int:
                     statement = pg_insert(Notification).values(**values).on_conflict_do_nothing(
                         index_elements=["factory_id", "recipient_user_id", "resource_type", "resource_id", "event_type"],
                         index_where=Notification.event_type.in_([
-                            "work_order.sla_response_breached", "work_order.sla_resolution_breached"
+                            "work_order.sla_response_breached", "work_order.sla_resolution_breached",
+                            "work_order.sla_escalated",
                         ]),
                     ).returning(Notification.id)
                     notification_id = db.scalar(statement)
