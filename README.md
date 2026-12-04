@@ -799,3 +799,14 @@ The frontend now includes:
 - Terminal work orders are presented as closed; the backend remains the authority for permissions and valid state transitions.
 
 Assignment currently accepts a same-factory active user's UUID because the backend does not yet expose a factory team directory endpoint. A searchable team picker is a follow-on improvement. Downtime start/restore buttons record the current browser time; historical downtime correction is not supported by this UI.
+
+
+### M6.3 — Factory administration and governance UI
+
+The frontend includes factory administration screens for:
+- Team directory and user creation (factory admin only). The new `GET /api/v1/auth/users` endpoint returns only safe user profile fields and is restricted to the current factory administrator.
+- Gateway status and last-known connectivity details. This currently reflects gateway records written by the OPC UA worker; MQTT broker health remains visible through worker/broker monitoring rather than this endpoint.
+- Audit event filtering and authenticated CSV export (factory admin only).
+- Factory-specific response, resolution and escalation SLA policy editing (factory admin only).
+
+Backend tests cover safe team directory output and denial of access to non-admin roles. The frontend build workflow validates the React/TypeScript application. Account deactivation, password reset, invitations and team role changes are not yet exposed in the UI.
