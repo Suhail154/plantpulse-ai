@@ -1,9 +1,10 @@
 import asyncio
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import jwt
+from fastapi.encoders import jsonable_encoder
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, or_, select
@@ -240,13 +241,13 @@ async def notification_stream(websocket: WebSocket):
                     ),
                 ).order_by(Notification.created_at, Notification.id).limit(100)
                 rows = db.scalars(statement).all()
-                payloads = [_serialize(row) for row in rows]
+                payloads = [jsonable_encoder(_serialize(row)) for row in rows]
             finally:
                 db.close()
 
             for payload in payloads:
                 await websocket.send_json({"type": "notification", "data": payload})
-                cursor = payload["created_at"]
+                cursor = datetime.fromisoformat(payload["created_at"].replace("Z", "+00:00")).astimezone(timezone.utc)
                 cursor_id = uuid.UUID(payload["id"])
 
             now = datetime.now(timezone.utc)
