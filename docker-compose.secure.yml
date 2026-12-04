@@ -4,6 +4,7 @@
 # Prepare secrets/mosquitto/passwords and secrets/mosquitto/certs first.
 services:
   mqtt:
+    env_file: .env
     command: ["mosquitto", "-c", "/mosquitto/config/mosquitto.secure.conf"]
     ports:
       - "8883:8883"
@@ -14,7 +15,7 @@ services:
       - ./secrets/mosquitto/certs:/mosquitto/certs:ro
       - plantpulse_mqtt_data:/mosquitto/data
     healthcheck:
-      test: ["CMD-SHELL", "mosquitto_sub -h localhost -p 8883 --cafile /mosquitto/certs/ca.crt -t '$$SYS/broker/version' -C 1 -W 3 >/dev/null 2>&1"]
+      test: ["CMD-SHELL", "mosquitto_sub -h localhost -p 8883 --cafile /mosquitto/certs/ca.crt -u "$PLANTPULSE_INGESTOR_USERNAME" -P "$PLANTPULSE_INGESTOR_PASSWORD" -t '$SYS/broker/version' -C 1 -W 3 >/dev/null 2>&1"]
       interval: 10s
       timeout: 5s
       retries: 5
