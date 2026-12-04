@@ -69,11 +69,12 @@ def test_answer_citation_validation_requires_only_retrieved_sources():
 def test_embedding_vector_uses_json_for_sqlite_and_vector_for_postgres():
     from sqlalchemy.dialects import postgresql, sqlite
     from app.models import EmbeddingVector, KnowledgeChunk
-    from sqlalchemy import select
+    from sqlalchemy import JSON, select
+    from pgvector.sqlalchemy import Vector
 
     embedding_type = EmbeddingVector(1536)
-    assert isinstance(embedding_type.load_dialect_impl(sqlite.dialect()), __import__("sqlalchemy").JSON)
-    assert isinstance(embedding_type.load_dialect_impl(postgresql.dialect()), __import__("pgvector.sqlalchemy").sqlalchemy.Vector)
+    assert isinstance(embedding_type.load_dialect_impl(sqlite.dialect()), JSON)
+    assert isinstance(embedding_type.load_dialect_impl(postgresql.dialect()), Vector)
 
     expression = KnowledgeChunk.embedding.cosine_distance([0.0] * 1536)
     sql = str(select(expression).compile(dialect=postgresql.dialect()))
