@@ -98,6 +98,8 @@ def test_ask_returns_citations_from_retrieved_document(client, monkeypatch):
     )
     assert uploaded.status_code == 202
     assert run_one_ingestion_job(monkeypatch) is True
+    document_id = client.get(f"/api/v1/knowledge/ingestion-jobs/{uploaded.json()['job_id']}").json()["document_id"]
+    assert client.post(f"/api/v1/knowledge/documents/{document_id}/review", data={"status": "approved"}).status_code == 200
 
     response = client.post(
         "/api/v1/knowledge/ask",
@@ -144,7 +146,7 @@ def test_ask_rejects_unknown_or_missing_citations(client, monkeypatch):
 
     unknown = client.post(
         "/api/v1/knowledge/ask",
-        data={"question": "How do I inspect the bearing?"},
+        data={"question": "How do I inspect the bearing?", "include_unapproved": "true"},
     )
     assert unknown.status_code == 200
     assert unknown.json()["grounded"] is False
@@ -453,6 +455,10 @@ def test_ask_scopes_results_to_selected_equipment_and_returns_revision_metadata(
     assert pump.status_code == 202
     assert run_one_ingestion_job(monkeypatch) is True
     assert run_one_ingestion_job(monkeypatch) is True
+    motor_doc_id = client.get(f"/api/v1/knowledge/ingestion-jobs/{motor.json()['job_id']}").json()["document_id"]
+    pump_doc_id = client.get(f"/api/v1/knowledge/ingestion-jobs/{pump.json()['job_id']}").json()["document_id"]
+    assert client.post(f"/api/v1/knowledge/documents/{motor_doc_id}/review", data={"status": "approved"}).status_code == 200
+    assert client.post(f"/api/v1/knowledge/documents/{pump_doc_id}/review", data={"status": "approved"}).status_code == 200
 
     response = client.post(
         "/api/v1/knowledge/ask",
@@ -602,3 +608,35 @@ def test_only_factory_admin_can_approve_knowledge_documents(client, monkeypatch)
     )
     assert denied.status_code == 403
     client.headers["Authorization"] = original
+
+
+def test_default_rag_uses_approved_only_and_review_mode_excludes_archived(client, monkeypatch):
+    monkeypatch.setattr(knowledge, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
+    monkeypatch.setattr(knowledge, "answer_with_sources", lambda question, blocks: "Review the motor bearing. [S1]")
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("pending-guide.txt", io.BytesIO(b"Motor bearing inspection and lubrication procedure."), "text/plain")},
+    )
+    assert uploaded.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+    document_id = client.get(f"/api/v1/knowledge/ingestion-jobs/{uploaded.json()['job_id']}").json()["document_id"]
+
+    standard = client.post("/api/v1/knowledge/ask", data={"question": "How to inspect motor bearing?"})
+    assert standard.status_code == 200
+    assert standard.json()["grounded"] is False
+
+    review = client.post("/api/v1/knowledge/ask", data={
+        "question": "How to inspect motor bearing?", "include_unapproved": "true"
+    })
+    assert review.status_code == 200
+    assert review.json()["grounded"] is True
+    assert review.json()["citations"][0]["document_status"] == "pending_review"
+    assert "REVIEW NOTICE" in review.json()["answer"]
+
+    archived = client.post(f"/api/v1/knowledge/documents/{document_id}/review", data={"status": "archived"})
+    assert archived.status_code == 200
+    archived_review = client.post("/api/v1/knowledge/ask", data={
+        "question": "How to inspect motor bearing?", "include_unapproved": "true"
+    })
+    assert archived_review.status_code == 200
+    assert archived_review.json()["grounded"] is False
