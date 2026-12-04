@@ -276,7 +276,10 @@ def ask_maintenance_question(
 
     if settings.rag_provider == "local":
         candidates = db.execute(statement).all()
-        selected = rank_local_chunks(\n            query, candidates, settings.rag_top_k,\n            equipment_type=equipment_type, equipment_code=equipment_code,\n        )
+        selected = rank_local_chunks(
+            query, candidates, settings.rag_top_k,
+            equipment_type=equipment_type, equipment_code=equipment_code,
+        )
     else:
         try:
             query_vector = create_embeddings([query])[0]
