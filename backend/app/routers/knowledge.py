@@ -475,6 +475,131 @@ def get_local_rag_evaluation(user: User = Depends(get_current_user)):
     }
 
 
+
+@router.get("/equipment/{equipment_id}/context")
+def get_equipment_maintenance_context(
+    equipment_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only summary joining equipment telemetry, alerts, work orders, and approved manuals."""
+    equipment = db.scalar(
+        select(Equipment).where(
+            Equipment.id == equipment_id,
+            Equipment.factory_id == user.factory_id,
+        )
+    )
+    if equipment is None:
+        raise HTTPException(status_code=404, detail="Equipment not found.")
+
+    sensors = db.scalars(
+        select(Sensor).where(Sensor.equipment_id == equipment.id).order_by(Sensor.sensor_code)
+    ).all()
+    latest_readings = []
+    for sensor in sensors:
+        reading = db.scalar(
+            select(SensorReading)
+            .where(
+                SensorReading.sensor_id == sensor.id,
+                SensorReading.factory_id == user.factory_id,
+            )
+            .order_by(SensorReading.recorded_at.desc())
+            .limit(1)
+        )
+        latest_readings.append({
+            "sensor_code": sensor.sensor_code,
+            "measurement_type": sensor.measurement_type,
+            "unit": sensor.unit,
+            "value": reading.value if reading else None,
+            "recorded_at": reading.recorded_at if reading else None,
+            "source": reading.source if reading else None,
+        })
+
+    anomalies = db.execute(
+        select(AnomalyEvent, Sensor.sensor_code, Sensor.measurement_type, Sensor.unit)
+        .join(Sensor, AnomalyEvent.sensor_id == Sensor.id)
+        .where(
+            Sensor.equipment_id == equipment.id,
+            AnomalyEvent.status != "resolved",
+        )
+        .order_by(AnomalyEvent.detected_at.desc())
+        .limit(10)
+    ).all()
+    work_orders = db.scalars(
+        select(WorkOrder)
+        .where(
+            WorkOrder.equipment_id == equipment.id,
+            WorkOrder.factory_id == user.factory_id,
+        )
+        .order_by(WorkOrder.created_at.desc())
+        .limit(10)
+    ).all()
+    manuals = db.scalars(
+        select(KnowledgeDocument)
+        .where(
+            KnowledgeDocument.factory_id == user.factory_id,
+            KnowledgeDocument.is_current.is_(True),
+            KnowledgeDocument.lifecycle_status == "approved",
+            (KnowledgeDocument.equipment_code == equipment.equipment_code)
+            | (KnowledgeDocument.equipment_code.is_(None)),
+        )
+        .order_by(KnowledgeDocument.equipment_code.is_(None), KnowledgeDocument.uploaded_at.desc())
+        .limit(10)
+    ).all()
+
+    return {
+        "equipment": {
+            "id": str(equipment.id),
+            "equipment_code": equipment.equipment_code,
+            "name": equipment.name,
+            "equipment_type": equipment.equipment_type.value,
+            "manufacturer": equipment.manufacturer,
+            "model_number": equipment.model_number,
+            "location": equipment.location,
+            "status": equipment.status.value,
+        },
+        "latest_readings": latest_readings,
+        "open_anomalies": [
+            {
+                "id": str(item.id),
+                "sensor_code": sensor_code,
+                "measurement_type": measurement_type,
+                "unit": unit,
+                "observed_value": item.observed_value,
+                "severity": item.severity,
+                "status": item.status,
+                "detected_at": item.detected_at,
+                "triage_status": item.triage_status,
+                "triage_recommendation": item.triage_recommendation,
+            }
+            for item, sensor_code, measurement_type, unit in anomalies
+        ],
+        "recent_work_orders": [
+            {
+                "id": str(item.id),
+                "title": item.title,
+                "priority": item.priority,
+                "status": item.status,
+                "created_at": item.created_at,
+                "due_at": item.due_at,
+            }
+            for item in work_orders
+        ],
+        "approved_manuals": [
+            {
+                "document_id": str(item.id),
+                "title": item.title,
+                "filename": item.filename,
+                "version": item.version_number,
+                "source_authority": item.source_authority,
+                "equipment_code": item.equipment_code,
+            }
+            for item in manuals
+        ],
+        "note": "Read-only operational context. Telemetry and alerts are not diagnoses; follow approved maintenance procedures and human review.",
+    }
+
+
 @router.post("/ask")
 def ask_maintenance_question(
     question: str = Form(..., min_length=5, max_length=2000),
