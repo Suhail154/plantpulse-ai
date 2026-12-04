@@ -9,6 +9,8 @@ from app.database import get_db
 from app.audit import record_audit
 from app.models import KnowledgeChunk, KnowledgeDocument, KnowledgeIngestionJob, User
 from app.routers.auth import get_current_user, require_knowledge_editor
+from app.document_storage import delete_document_file, resolve_document_path
+from fastapi.responses import FileResponse
 from app.rag_service import (
     answer_with_sources,
     content_hash,
@@ -221,10 +223,29 @@ def delete_knowledge_document(document_id: uuid.UUID, user: User = Depends(requi
     document = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.id == document_id, KnowledgeDocument.factory_id == user.factory_id))
     if document is None:
         raise HTTPException(status_code=404, detail="Knowledge document not found.")
+    storage_path = document.storage_path
     record_audit(db, factory_id=user.factory_id, actor_user_id=user.id, action="knowledge_document.deleted", resource_type="knowledge_document", resource_id=str(document.id), details={"filename": document.filename, "title": document.title, "version_number": document.version_number})
     db.delete(document)
     db.commit()
+    delete_document_file(storage_path)
     return None
+
+
+@router.get("/documents/{document_id}/download")
+def download_knowledge_document(document_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    document = db.scalar(select(KnowledgeDocument).where(
+        KnowledgeDocument.id == document_id,
+        KnowledgeDocument.factory_id == user.factory_id,
+    ))
+    if document is None:
+        raise HTTPException(status_code=404, detail="Knowledge document not found.")
+    if not document.storage_path:
+        raise HTTPException(status_code=404, detail="Original document is not available in local storage.")
+    try:
+        path = resolve_document_path(document.storage_path)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Stored document is unavailable.") from exc
+    return FileResponse(path, media_type=document.content_type, filename=document.filename)
 
 
 @router.post("/ask")
