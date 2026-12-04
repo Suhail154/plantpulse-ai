@@ -495,17 +495,26 @@ def get_equipment_maintenance_context(
     sensors = db.scalars(
         select(Sensor).where(Sensor.equipment_id == equipment.id).order_by(Sensor.sensor_code)
     ).all()
+    latest_reading_times = (
+        select(
+            SensorReading.sensor_id.label("sensor_id"),
+            func.max(SensorReading.recorded_at).label("latest_at"),
+        )
+        .where(SensorReading.factory_id == user.factory_id)
+        .group_by(SensorReading.sensor_id)
+        .subquery()
+    )
+    latest_rows = db.scalars(
+        select(SensorReading).join(
+            latest_reading_times,
+            (SensorReading.sensor_id == latest_reading_times.c.sensor_id)
+            & (SensorReading.recorded_at == latest_reading_times.c.latest_at),
+        ).where(SensorReading.factory_id == user.factory_id)
+    ).all()
+    latest_by_sensor = {reading.sensor_id: reading for reading in latest_rows}
     latest_readings = []
     for sensor in sensors:
-        reading = db.scalar(
-            select(SensorReading)
-            .where(
-                SensorReading.sensor_id == sensor.id,
-                SensorReading.factory_id == user.factory_id,
-            )
-            .order_by(SensorReading.recorded_at.desc())
-            .limit(1)
-        )
+        reading = latest_by_sensor.get(sensor.id)
         latest_readings.append({
             "sensor_code": sensor.sensor_code,
             "measurement_type": sensor.measurement_type,
