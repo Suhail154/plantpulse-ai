@@ -179,3 +179,48 @@ def test_mqtt_rejects_expired_device_credential(mqtt_db):
     payload = signed_payload("MQTT-MTR-TEMP", "mqtt-expired-event")
     with pytest.raises(ValueError, match="credential has expired"):
         mqtt_worker.persist_message("plantpulse/v1/MQTT-MTR-TEMP/telemetry", payload)
+
+
+
+def test_mqtt_security_accepts_ca_pem_from_secret(monkeypatch):
+    calls = {}
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_username", "ingestor")
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_password", "secret")
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_tls_enabled", True)
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_tls_ca_cert", None)
+    monkeypatch.setattr(
+        mqtt_worker.settings,
+        "mqtt_tls_ca_pem",
+        "-----BEGIN CERTIFICATE-----\\nMIIBfake\\n-----END CERTIFICATE-----",
+    )
+
+    class FakeContext:
+        minimum_version = None
+
+    def fake_default_context(cadata):
+        calls["cadata"] = cadata
+        return FakeContext()
+
+    class FakeClient:
+        def username_pw_set(self, username, password):
+            calls["credentials"] = (username, password)
+
+        def tls_set_context(self, context):
+            calls["context"] = context
+
+    monkeypatch.setattr(mqtt_worker.ssl, "create_default_context", fake_default_context)
+    mqtt_worker.configure_mqtt_security(FakeClient())
+    assert calls["credentials"] == ("ingestor", "secret")
+    assert "BEGIN CERTIFICATE" in calls["cadata"]
+    assert calls["context"].minimum_version == mqtt_worker.ssl.TLSVersion.TLSv1_2
+
+
+def test_mqtt_tls_rejects_missing_path_and_pem(monkeypatch):
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_username", None)
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_password", None)
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_tls_enabled", True)
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_tls_ca_cert", None)
+    monkeypatch.setattr(mqtt_worker.settings, "mqtt_tls_ca_pem", None)
+
+    with pytest.raises(ValueError, match="MQTT_TLS_CA_CERT or MQTT_TLS_CA_PEM"):
+        mqtt_worker.configure_mqtt_security(object())
