@@ -1049,7 +1049,7 @@ Run the zero-cost local BM25 retrieval benchmark from the backend directory:
 python scripts/evaluate_local_rag.py
 ```
 
-The benchmark reports precision@3, recall@3, and mean reciprocal rank (MRR) against explicitly labelled **synthetic fixture passages** for motor and pump topics. The fixtures are for software testing only; they are not OEM instructions, actual plant data, or evidence of industrial diagnostic accuracy. Replace or extend them with reviewed, permission-cleared maintenance excerpts and independently labelled expected sources before using the metrics to compare retrieval changes. The benchmark does not evaluate answer correctness, equipment safety, anomaly detection, or failure prediction.
+The benchmark reports precision@3, recall@3, and mean reciprocal rank (MRR) for answerable motor/pump questions, plus false-positive rate and correct-abstention rate for explicitly unanswerable questions. It includes unrelated router, paint, and payroll questions to check whether the local retriever abstains when the uploaded corpus has no relevant maintenance material. All examples are **synthetic fixture passages**. The fixtures are for software testing only; they are not OEM instructions, actual plant data, or evidence of industrial diagnostic accuracy. Replace or extend them with reviewed, permission-cleared maintenance excerpts and independently labelled expected sources before using the metrics to compare retrieval changes. The benchmark does not evaluate answer correctness, equipment safety, anomaly detection, or failure prediction.
 
 
 ## Equipment-aware offline retrieval (M7.7–M7.8)
