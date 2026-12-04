@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     opcua_password: str | None = None
     opcua_timeout_seconds: float = 10.0
     openai_api_key: str | None = None
+    rag_provider: str = "local"
     rag_embedding_model: str = "text-embedding-3-small"
     rag_chat_model: str = "gpt-4o-mini"
     rag_top_k: int = 5
