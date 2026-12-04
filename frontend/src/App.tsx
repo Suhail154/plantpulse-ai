@@ -5,11 +5,13 @@ import { api, getToken, setToken, type Equipment, type Notification, type User, 
 import { FactoryTeamPage, GatewaysPage, AuditPage, SLAPoliciesPage } from "./pages/AdminPages";
 import { InventoryPage } from "./pages/InventoryPage";
 import { WorkOrderCosts } from "./pages/WorkOrderCosts";
+import { AnalyticsPage } from "./pages/AnalyticsPage";
 
 type Overview = { downtime_hours: number; downtime_events: number; open_downtime_events: number; mttr_hours: number | null; mtbf_hours: number | null; work_orders_created: number; work_orders_completed: number; anomaly_events: number };
-type NavKey = "overview" | "equipment" | "anomalies" | "preventive" | "work-orders" | "knowledge" | "notifications" | "team" | "gateways" | "audit" | "sla" | "inventory";
+type NavKey = "overview" | "equipment" | "anomalies" | "preventive" | "work-orders" | "knowledge" | "notifications" | "team" | "gateways" | "audit" | "sla" | "inventory" | "analytics";
 const nav = [
   { key: "overview" as NavKey, label: "Overview", icon: LayoutDashboard },
+  { key: "analytics" as NavKey, label: "Analytics & reports", icon: Activity },
   { key: "equipment" as NavKey, label: "Equipment", icon: Cpu },
   { key: "anomalies" as NavKey, label: "Anomaly alerts", icon: AlertTriangle },
   { key: "preventive" as NavKey, label: "Preventive maintenance", icon: Wrench },
@@ -112,6 +114,7 @@ function App() {
       <div className="p-8 content-wrap max-w-[1600px] mx-auto">
         {error&&<div className="mb-5 p-3 rounded-lg border border-rose-400/20 bg-rose-400/10 text-rose-200 text-sm flex justify-between">{error}<button onClick={()=>setError("")}><X size={16}/></button></div>}
         {page==="overview"&&<OverviewPage overview={overview} equipment={equipment} orders={orders} notifications={notifications} setPage={setPage} refresh={refresh}/>}
+        {page==="analytics"&&<AnalyticsPage/>}
         {page==="equipment"&&(selectedEquipment?<EquipmentDetailPage equipment={selectedEquipment} onBack={()=>setSelectedEquipment(null)}/>:<section><PageHeading eyebrow="ASSET REGISTER" title="Equipment" description="Monitor the assets registered to your factory." action={<button className="btn-primary flex items-center gap-2" onClick={()=>setModal("equipment")}><Plus size={16}/>Add equipment</button>}/><div className="panel p-4 mt-6"><div className="relative max-w-sm mb-4"><Search className="absolute left-3 top-3 text-slate-500" size={16}/><input className="field pl-9" placeholder="Search equipment…" value={search} onChange={e=>setSearch(e.target.value)}/></div><EquipmentTable items={filteredEquipment} onSelect={setSelectedEquipment}/></div></section>)}
         {page==="anomalies"&&<AnomaliesPage equipment={equipment} anomalies={anomalies} refresh={refresh}/>}
         {page==="preventive"&&<PreventivePage equipment={equipment} plans={plans} refresh={refresh}/>}
