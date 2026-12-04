@@ -50,15 +50,26 @@ def extract_text(filename: str, content_type: str, raw: bytes) -> list[tuple[int
     if filename.lower().endswith(".pdf") or content_type == "application/pdf":
         reader = PdfReader(BytesIO(raw))
         pages = []
-        empty_page_indexes = []
+        ocr_page_indexes = []
         for index, page in enumerate(reader.pages):
-            text = (page.extract_text() or "").strip()
-            if text:
-                pages.append((index + 1, text))
-            elif settings.rag_ocr_enabled and index < settings.rag_ocr_max_pages:
-                empty_page_indexes.append(index)
-        if empty_page_indexes:
-            pages.extend(_ocr_pdf_pages(raw, empty_page_indexes))
+            page_text = (page.extract_text() or "").strip()
+            # Some scanned PDFs contain only a tiny selectable header/footer.
+            # Treat these as sparse and prefer OCR when it yields richer text.
+            if settings.rag_ocr_enabled and index < settings.rag_ocr_max_pages and len(page_text) < settings.rag_ocr_min_text_chars:
+                ocr_page_indexes.append(index)
+            if page_text:
+                pages.append((index + 1, page_text))
+        if ocr_page_indexes:
+            ocr_pages = dict(_ocr_pdf_pages(raw, ocr_page_indexes))
+            pages = [
+                (page_number, ocr_pages.get(page_number, page_text)
+                 if len(ocr_pages.get(page_number, "")) > len(page_text) else page_text)
+                for page_number, page_text in pages
+            ]
+            existing_numbers = {page_number for page_number, _ in pages}
+            pages.extend((page_number, page_text) for page_number, page_text in ocr_pages.items() if page_number not in existing_numbers)
+        if not pages:
+            raise ValueError("No extractable PDF text was found. If this is a scanned manual, enable OCR and check that Tesseract and the requested language data are installed.")
         return sorted(pages, key=lambda item: item[0])
     try:
         text = raw.decode("utf-8-sig")
