@@ -711,6 +711,153 @@ def test_default_rag_uses_approved_only_and_review_mode_excludes_archived(client
 
 
 
+
+def test_end_to_end_manual_revision_approval_and_equipment_scoped_rag(client, monkeypatch):
+    monkeypatch.setattr(
+        knowledge_ingestion,
+        "create_embeddings",
+        lambda texts: [[1.0, 0.0] for _ in texts],
+    )
+    monkeypatch.setattr(
+        knowledge,
+        "answer_with_sources",
+        lambda question, blocks: "Review the cited equipment procedure. [S1]",
+    )
+
+    asset = client.post("/api/v1/equipment", json={
+        "equipment_code": "MTR-E2E-01",
+        "name": "End-to-end motor",
+        "equipment_type": "electric_motor",
+    })
+    assert asset.status_code == 201
+
+    first_content = (
+        b"Electric motor bearing vibration temperature inspection procedure. "
+        b"Check vibration readings and bearing temperature during routine inspection."
+    )
+    first_upload = client.post(
+        "/api/v1/knowledge/documents",
+        data={
+            "title": "MTR-E2E-01 maintenance manual",
+            "equipment_type": "electric_motor",
+            "equipment_code": "MTR-E2E-01",
+        },
+        files={"file": ("motor-e2e-v1.txt", io.BytesIO(first_content), "text/plain")},
+    )
+    assert first_upload.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+    first_job = client.get(
+        f"/api/v1/knowledge/ingestion-jobs/{first_upload.json()['job_id']}"
+    ).json()
+    assert first_job["status"] == "succeeded"
+    first_id = first_job["document_id"]
+
+    approved_first = client.post(
+        f"/api/v1/knowledge/documents/{first_id}/review",
+        data={"status": "approved", "note": "Initial manual checked."},
+    )
+    assert approved_first.status_code == 200
+
+    question = "How do I check motor bearing vibration and temperature?"
+    first_answer = client.post(
+        "/api/v1/knowledge/ask",
+        data={
+            "question": question,
+            "equipment_type": "electric_motor",
+            "equipment_code": "MTR-E2E-01",
+        },
+    )
+    assert first_answer.status_code == 200
+    assert first_answer.json()["grounded"] is True
+    assert first_answer.json()["citations"][0]["document_id"] == first_id
+    assert first_answer.json()["citations"][0]["document_version"] == 1
+    assert first_answer.json()["citations"][0]["document_status"] == "approved"
+
+    second_content = (
+        b"Electric motor bearing vibration temperature revision two procedure. "
+        b"Record vibration readings and bearing temperature at each inspection."
+    )
+    second_upload = client.post(
+        f"/api/v1/knowledge/documents/{first_id}/versions",
+        data={"title": "MTR-E2E-01 maintenance manual"},
+        files={"file": ("motor-e2e-v2.txt", io.BytesIO(second_content), "text/plain")},
+    )
+    assert second_upload.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+    second_job = client.get(
+        f"/api/v1/knowledge/ingestion-jobs/{second_upload.json()['job_id']}"
+    ).json()
+    assert second_job["status"] == "succeeded"
+    second_id = second_job["document_id"]
+
+    pending_answer = client.post(
+        "/api/v1/knowledge/ask",
+        data={
+            "question": question,
+            "equipment_type": "electric_motor",
+            "equipment_code": "MTR-E2E-01",
+        },
+    )
+    assert pending_answer.status_code == 200
+    assert pending_answer.json()["grounded"] is False
+
+    review_answer = client.post(
+        "/api/v1/knowledge/ask",
+        data={
+            "question": question,
+            "equipment_type": "electric_motor",
+            "equipment_code": "MTR-E2E-01",
+            "include_unapproved": "true",
+        },
+    )
+    assert review_answer.status_code == 200
+    assert review_answer.json()["grounded"] is True
+    assert review_answer.json()["citations"][0]["document_id"] == second_id
+    assert review_answer.json()["citations"][0]["document_status"] == "pending_review"
+    assert "REVIEW NOTICE" in review_answer.json()["answer"]
+
+    approved_second = client.post(
+        f"/api/v1/knowledge/documents/{second_id}/review",
+        data={"status": "approved", "note": "Revision two reviewed."},
+    )
+    assert approved_second.status_code == 200
+
+    current_answer = client.post(
+        "/api/v1/knowledge/ask",
+        data={
+            "question": question,
+            "equipment_type": "electric_motor",
+            "equipment_code": "MTR-E2E-01",
+        },
+    )
+    assert current_answer.status_code == 200
+    body = current_answer.json()
+    assert body["grounded"] is True
+    assert body["citations"]
+    assert all(item["document_id"] == second_id for item in body["citations"])
+    assert all(item["document_version"] == 2 for item in body["citations"])
+    assert all(item["document_status"] == "approved" for item in body["citations"])
+
+    wrong_equipment = client.post(
+        "/api/v1/knowledge/ask",
+        data={
+            "question": question,
+            "equipment_type": "electric_motor",
+            "equipment_code": "MTR-OTHER-99",
+        },
+    )
+    assert wrong_equipment.status_code == 200
+    assert wrong_equipment.json()["grounded"] is False
+
+    downloaded = client.get(f"/api/v1/knowledge/documents/{second_id}/download")
+    assert downloaded.status_code == 200
+    assert downloaded.content == second_content
+
+    versions = client.get(f"/api/v1/knowledge/documents/{second_id}/versions")
+    assert versions.status_code == 200
+    assert [item["version_number"] for item in versions.json()] == [2, 1]
+    assert versions.json()[0]["review_note"] == "Revision two reviewed."
+
 def test_knowledge_governance_summary_reports_factory_document_lifecycle(client, monkeypatch):
     from app import knowledge_ingestion
     monkeypatch.setattr(knowledge_ingestion, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
