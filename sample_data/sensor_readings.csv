@@ -1,0 +1,6 @@
+event_id,sensor_code,timestamp,value,unit
+demo-motor-temp-001,MTR-001-TEMP,2026-12-04T09:00:00Z,62.4,degC
+demo-motor-vib-001,MTR-001-VIB,2026-12-04T09:00:00Z,2.1,mm_s
+demo-motor-current-001,MTR-001-CURRENT,2026-12-04T09:00:00Z,8.7,A
+demo-pump-temp-001,PMP-001-TEMP,2026-12-04T09:00:00Z,58.2,degC
+demo-pump-pressure-001,PMP-001-PRESS,2026-12-04T09:00:00Z,3.4,bar
