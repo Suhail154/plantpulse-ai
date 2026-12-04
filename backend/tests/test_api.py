@@ -189,3 +189,38 @@ def test_telemetry_event_ids_are_scoped_to_factory(client):
     assert second.json()["accepted"] == 1
     assert other.get("/api/v1/equipment/" + equipment_id + "/readings").status_code == 404
     other.close()
+
+
+def test_audit_logs_are_factory_scoped_and_admin_only(client):
+    create_motor_and_sensor(client)
+    logs = client.get("/api/v1/audit-logs")
+    assert logs.status_code == 200
+    actions = {item["action"] for item in logs.json()}
+    assert "equipment.created" in actions
+    assert "sensor.created" in actions
+    other = TestClient(app)
+    registered = other.post("/api/v1/auth/register", json={
+        "factory_name": "Audit Other Factory",
+        "full_name": "Audit Other Admin",
+        "email": "audit-other@test.example",
+        "password": "Strong-Audit-Password-123!",
+    })
+    assert registered.status_code == 201
+    other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
+    assert other.get("/api/v1/audit-logs").json() == []
+    created = other.post("/api/v1/auth/users", json={
+        "full_name": "Audit Technician",
+        "email": "audit-tech@test.example",
+        "password": "Strong-Audit-Tech-Password-123!",
+        "role": "technician",
+    })
+    assert created.status_code == 201
+    technician = TestClient(app)
+    login = technician.post("/api/v1/auth/token", data={
+        "username": "audit-tech@test.example",
+        "password": "Strong-Audit-Tech-Password-123!",
+    })
+    technician.headers["Authorization"] = "Bearer " + login.json()["access_token"]
+    assert technician.get("/api/v1/audit-logs").status_code == 403
+    technician.close()
+    other.close()
