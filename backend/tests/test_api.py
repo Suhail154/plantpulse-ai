@@ -480,3 +480,44 @@ def test_downtime_rejects_timezone_missing_and_is_factory_scoped(client):
     assert other.get("/api/v1/analytics/overview").status_code == 200
     assert other.get("/api/v1/analytics/overview", params={"start": "2026-12-04T00:00:00", "end": "2026-12-05T00:00:00Z"}).status_code == 400
     other.close()
+
+
+def test_work_order_assignment_creates_private_notification_and_read_state(client):
+    equipment_id = create_motor_and_sensor(client)
+    me = client.get("/api/v1/auth/me").json()
+    created = client.post("/api/v1/work-orders", json={
+        "equipment_id": equipment_id,
+        "title": "Inspect pump coupling",
+        "priority": "high",
+        "assigned_to_user_id": me["user_id"],
+    })
+    assert created.status_code == 201, created.text
+
+    inbox = client.get("/api/v1/notifications")
+    assert inbox.status_code == 200
+    payload = inbox.json()
+    assert payload["unread_count"] == 1
+    notification = payload["items"][0]
+    assert notification["event_type"] == "work_order.assigned"
+    assert notification["resource_id"] == created.json()["id"]
+
+    marked = client.post(f"/api/v1/notifications/{notification['id']}/read")
+    assert marked.status_code == 200
+    assert marked.json()["is_read"] is True
+    assert client.get("/api/v1/notifications").json()["unread_count"] == 0
+
+
+def test_notifications_can_be_marked_read_in_bulk(client):
+    equipment_id = create_motor_and_sensor(client)
+    me = client.get("/api/v1/auth/me").json()
+    for title in ("Inspect motor fan", "Check pump seal"):
+        response = client.post("/api/v1/work-orders", json={
+            "equipment_id": equipment_id,
+            "title": title,
+            "assigned_to_user_id": me["user_id"],
+        })
+        assert response.status_code == 201
+    result = client.post("/api/v1/notifications/read-all")
+    assert result.status_code == 200
+    assert result.json()["updated"] == 2
+    assert client.get("/api/v1/notifications").json()["unread_count"] == 0
