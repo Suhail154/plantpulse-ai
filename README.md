@@ -837,3 +837,17 @@ Work-order detail pages now include:
 - Closed work orders remain view-only for cost entry. Backend permissions remain authoritative: assigned technicians can record against their own assigned work orders, while factory administrators and maintenance engineers can manage part reservations/usage. Labor entries are limited to technician self-entry or factory-admin selection of an active technician.
 
 Costs are calculated from the part unit-cost and labor-rate snapshots captured when entries are recorded. The system does not convert currencies, estimate unrecorded labor, or treat a cost entry as proof that a maintenance task was safely completed.
+
+
+### M6.6 — Analytics and CSV reporting
+
+The frontend now includes a factory-scoped analytics workspace with a selectable date range (maximum 366 days):
+- Downtime hours, recorded/open downtime events, MTTR and MTBF where recorded history supports those calculations.
+- Work-order created/completed counts and the backend-defined completion-rate denominator.
+- Equipment-level downtime comparison and reliability table.
+- Anomaly detections grouped by severity and equipment/sensor.
+- CSV export of the currently loaded report, including the selected date range and the same operational summaries.
+
+The screen consumes the existing `/analytics/overview`, `/analytics/equipment`, and `/analytics/failures` APIs. Date boundaries are sent as timezone-aware timestamps; factory isolation is enforced by the backend. The CSV is generated in the browser from the API response and escapes spreadsheet formula-like values.
+
+Important interpretation notes: anomaly detections are statistical outliers, not confirmed failures. MTTR is based on closed downtime events that started in the selected period. MTBF is an estimate from recorded restoration intervals and remains unavailable when history is insufficient. The UI does not invent a daily trend from aggregate data. Cost trends and scheduled PDF reports are not included in this increment.
