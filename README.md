@@ -810,3 +810,17 @@ The frontend includes factory administration screens for:
 - Factory-specific response, resolution and escalation SLA policy editing (factory admin only).
 
 Backend tests cover safe team directory output and denial of access to non-admin roles. The frontend build workflow validates the React/TypeScript application. Account deactivation, password reset, invitations and team role changes are not yet exposed in the UI.
+
+
+### M6.4 — Spare-parts inventory and purchasing UI
+
+The frontend now surfaces the existing factory-scoped inventory and procurement APIs:
+- Parts stock view with on-hand, reserved, available, reorder threshold and unit cost.
+- Stock adjustments with mandatory reason; backend prevents negative stock and reductions below reservations.
+- Reorder alerts calculated after active work-order reservations.
+- Supplier creation and directory.
+- Draft purchase order creation, placement and receipt of remaining quantities.
+- Receipts update inventory and weighted-average unit cost in the backend.
+- Inventory mutation controls are shown only to factory administrators and maintenance engineers; the backend independently enforces authorization.
+
+The current purchase-order form creates a one-line purchase order. Multi-line editing, supplier quote comparison, tax/freight accounting and invoice matching remain future enhancements. The UI does not automatically create purchase orders from reorder alerts.
