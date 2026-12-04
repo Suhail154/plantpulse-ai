@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session
 
-from app.models import KnowledgeChunk, KnowledgeDocument
+from app.models import Factory, KnowledgeChunk, KnowledgeDocument
 
 
 DATABASE_URL = os.getenv("PGVECTOR_TEST_DATABASE_URL")
@@ -14,7 +14,9 @@ pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="PostgreSQL pgvector in
 def test_postgres_pgvector_cosine_search_and_hnsw_index():
     engine = create_engine(DATABASE_URL)
     vector = [1.0] + [0.0] * 1535
+    factory = Factory(name="pgvector integration fixture", slug="pgvector-ci-fixture")
     document = KnowledgeDocument(
+        factory_id=None,
         title="pgvector integration fixture",
         filename="pgvector-fixture.txt",
         content_sha256="f" * 64,
@@ -23,6 +25,9 @@ def test_postgres_pgvector_cosine_search_and_hnsw_index():
 
     try:
         with Session(engine) as session:
+            session.add(factory)
+            session.flush()
+            document.factory_id = factory.id
             session.add(document)
             session.flush()
             chunk = KnowledgeChunk(
@@ -74,5 +79,9 @@ def test_postgres_pgvector_cosine_search_and_hnsw_index():
             ).first()
             if existing is not None:
                 session.delete(existing)
+                session.commit()
+            factory_row = session.query(Factory).filter_by(slug="pgvector-ci-fixture").first()
+            if factory_row is not None:
+                session.delete(factory_row)
                 session.commit()
         engine.dispose()
