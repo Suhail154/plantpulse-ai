@@ -30,6 +30,14 @@ def client():
 
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:
+        registered = test_client.post("/api/v1/auth/register", json={
+            "factory_name": "Anomaly Test Factory",
+            "full_name": "Anomaly Test Admin",
+            "email": "anomaly-admin@test.example",
+            "password": "Strong-Anomaly-Password-123!",
+        })
+        assert registered.status_code == 201
+        test_client.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
         yield test_client
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=engine)
@@ -94,3 +102,27 @@ def test_anomaly_analysis_is_idempotent_and_alerts_can_be_acknowledged(client):
         f"/api/v1/equipment/{equipment_id}/anomalies", params={"status": "open"}
     )
     assert open_alerts.json() == []
+
+
+
+def test_anomaly_records_are_not_visible_across_factories(client):
+    equipment_response = client.post("/api/v1/equipment", json={
+        "equipment_code": "ANOMALY-ISOLATION-MTR",
+        "name": "Isolation motor",
+        "equipment_type": "electric_motor",
+    })
+    assert equipment_response.status_code == 201
+    equipment_id = equipment_response.json()["id"]
+
+    other = TestClient(app)
+    registered = other.post("/api/v1/auth/register", json={
+        "factory_name": "Other Anomaly Factory",
+        "full_name": "Other Admin",
+        "email": "other-anomaly@test.example",
+        "password": "Strong-Other-Anomaly-Password-123!",
+    })
+    assert registered.status_code == 201
+    other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
+    assert other.post(f"/api/v1/equipment/{equipment_id}/anomalies/analyze").status_code == 404
+    assert other.get(f"/api/v1/equipment/{equipment_id}/anomalies").status_code == 404
+    other.close()
