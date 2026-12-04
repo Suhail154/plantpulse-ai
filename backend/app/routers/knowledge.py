@@ -200,8 +200,9 @@ def list_document_versions(document_id: uuid.UUID, user: User = Depends(get_curr
     document = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.id == document_id, KnowledgeDocument.factory_id == user.factory_id))
     if document is None:
         raise HTTPException(status_code=404, detail="Knowledge document not found.")
-    versions = db.scalars(
-        select(KnowledgeDocument)
+    versions = db.execute(
+        select(KnowledgeDocument, User.full_name, User.email)
+        .outerjoin(User, KnowledgeDocument.reviewed_by_user_id == User.id)
         .where(KnowledgeDocument.document_series_id == document.document_series_id, KnowledgeDocument.factory_id == user.factory_id)
         .order_by(KnowledgeDocument.version_number.desc())
     ).all()
@@ -215,11 +216,13 @@ def list_document_versions(document_id: uuid.UUID, user: User = Depends(get_curr
             "lifecycle_status": item.lifecycle_status,
             "reviewed_at": item.reviewed_at,
             "review_note": item.review_note,
+            "reviewed_by_name": reviewer_name,
+            "reviewed_by_email": reviewer_email,
             "content_sha256": item.content_sha256,
             "extraction_diagnostics": item.extraction_diagnostics,
             "uploaded_at": item.uploaded_at,
         }
-        for item in versions
+        for item, reviewer_name, reviewer_email in versions
     ]
 
 
