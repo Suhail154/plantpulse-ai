@@ -1177,6 +1177,10 @@ The equipment-context integration regression now seeds a factory-scoped sensor r
 
 The equipment detail panel now displays the ingestion source beside each latest sensor value, shows work-order due dates when present, and provides an authenticated download action for each current approved manual in scope. Original manual downloads continue through the existing SHA-256 integrity check and audit path. The action is read-only with respect to equipment controls; it does not change the manual lifecycle or work-order state.
 
+### Local service readiness endpoint (M8.8)
+
+The API exposes `GET /ready` separately from the lightweight process health endpoint. Readiness checks a database round trip and verifies the configured local knowledge-document directory exists and is readable/writable. It returns HTTP 200 only when both dependencies are ready, otherwise HTTP 503 with non-sensitive dependency statuses. A regression test covers the ready and missing-storage states. This endpoint is suitable for local Docker health checks and future host monitoring; it does not verify MQTT, SMTP, external OPC UA gateways, backups, or frontend reachability.
+
 ### Local document storage security regression checks (M7.29)
 
 The backend test suite now checks that stored filenames are replaced with content-hash filenames under a factory-specific directory, and that path resolution rejects files outside the configured knowledge root and symlinks that escape that root. A deletion regression confirms an outside file is not removed when an invalid storage path is supplied. These tests cover path-containment behavior in the local storage helper; they are not a full production security audit. Real deployments still require least-privilege filesystem permissions, encrypted and off-host backups, host hardening, secret management, rate limiting, and operational monitoring.
