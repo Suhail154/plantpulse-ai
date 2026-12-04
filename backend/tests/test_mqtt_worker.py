@@ -78,7 +78,7 @@ def test_mqtt_rejects_unknown_sensor_and_wrong_unit(mqtt_db):
     with pytest.raises(ValueError, match="unit mismatch"):
         mqtt_worker.persist_message("plantpulse/v1/MQTT-MTR-TEMP/telemetry", payload)
 
-    with pytest.raises(ValueError, match="unknown sensor_code"):
+    with pytest.raises(ValueError, match="unknown or unprovisioned device"):
         mqtt_worker.persist_message(
             "plantpulse/v1/NOT-REGISTERED/telemetry",
             {**payload, "unit": "degC"},
@@ -141,10 +141,7 @@ def test_mqtt_tls_requires_ca_certificate(monkeypatch):
 
 
 def test_mqtt_rejects_unprovisioned_sensor(mqtt_db):
-    from app.database import SessionLocal
-    from app.models import DeviceCredential
-
-    with SessionLocal() as db:
+    with mqtt_worker.SessionLocal() as db:
         device = db.query(DeviceCredential).filter_by(device_code="MQTT-MTR-TEMP").one()
         device.is_active = False
         db.commit()
