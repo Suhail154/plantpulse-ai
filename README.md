@@ -1185,6 +1185,10 @@ The API exposes `GET /ready` separately from the lightweight process health endp
 
 Run the non-destructive local project check from the backend directory with `python scripts/release_preflight.py`. Before a real production deployment, run `python scripts/release_preflight.py --mode production` with the deployment environment variables supplied to that process. The production mode checks the environment label, non-placeholder JWT secret length, PostgreSQL URL, explicit non-local CORS origins, RAG provider/key consistency, TLS for non-local MQTT, and an existing absolute readable/writable document-storage directory. It prints blocker messages without exposing secret values and never provisions infrastructure. A passing result is only a configuration gate: it does not certify security, performance, backup recovery, industrial correctness, or regulatory compliance. Production deployment remains blocked until all operational checklist items below are completed.
 
+### Production release-readiness checklist (M9.2)
+
+`docs/RELEASE_READINESS.md` separates automated repository checks from security, infrastructure, recovery, and factory-acceptance work that requires external owners and evidence. The current status is explicitly **not approved for production**. A passing test suite or preflight is not a substitute for security review, live-device validation, backup restore drills, or factory sign-off.
+
 ### Local document storage security regression checks (M7.29)
 
 The backend test suite now checks that stored filenames are replaced with content-hash filenames under a factory-specific directory, and that path resolution rejects files outside the configured knowledge root and symlinks that escape that root. A deletion regression confirms an outside file is not removed when an invalid storage path is supplied. These tests cover path-containment behavior in the local storage helper; they are not a full production security audit. Real deployments still require least-privilege filesystem permissions, encrypted and off-host backups, host hardening, secret management, rate limiting, and operational monitoring.
