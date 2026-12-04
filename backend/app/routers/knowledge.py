@@ -14,6 +14,7 @@ from app.rag_service import (
     create_embeddings,
     extract_text,
     split_into_chunks,
+    validate_answer_citations,
 )
 
 router = APIRouter(prefix="/knowledge", tags=["maintenance knowledge"])
