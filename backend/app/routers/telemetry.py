@@ -90,6 +90,7 @@ async def upload_telemetry_csv(file: UploadFile = File(...), user: User = Depend
             seen_event_ids.add(event_id)
             candidates.append({
                 "id": uuid.uuid4(),
+                "factory_id": user.factory_id,
                 "event_id": event_id,
                 "sensor_id": sensor.id,
                 "recorded_at": recorded_at,
@@ -105,7 +106,7 @@ async def upload_telemetry_csv(file: UploadFile = File(...), user: User = Depend
     if candidates:
         dialect = db.bind.dialect.name
         if dialect == "postgresql":
-            statement = pg_insert(SensorReading).values(candidates).on_conflict_do_nothing(index_elements=["event_id"])
+            statement = pg_insert(SensorReading).values(candidates).on_conflict_do_nothing(index_elements=["factory_id", "event_id"])
         elif dialect == "sqlite":
             statement = sqlite_insert(SensorReading).values(candidates).on_conflict_do_nothing(index_elements=["event_id"])
         else:
