@@ -21,19 +21,25 @@ def _window(start, end):
     return start.astimezone(timezone.utc), end.astimezone(timezone.utc)
 
 
+def _utc(value):
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def _duration_hours(event, start, end):
-    event_start = event.started_at.astimezone(timezone.utc)
-    event_end = event.restored_at.astimezone(timezone.utc) if event.restored_at else end
+    event_start = _utc(event.started_at)
+    event_end = _utc(event.restored_at) if event.restored_at else end
     return max(0.0, (min(event_end, end) - max(event_start, start)).total_seconds() / 3600)
 
 
 def _metrics(events, start, end):
     overlap = [_duration_hours(event, start, end) for event in events]
     closed = [event for event in events if event.restored_at is not None
-        and start <= event.started_at.astimezone(timezone.utc) < end]
-    mttr = (sum((event.restored_at.astimezone(timezone.utc) - event.started_at.astimezone(timezone.utc)).total_seconds() / 3600 for event in closed) / len(closed)) if closed else None
+        and start <= _utc(event.started_at) < end]
+    mttr = (sum((_utc(event.restored_at) - event.started_at.astimezone(timezone.utc)).total_seconds() / 3600 for event in closed) / len(closed)) if closed else None
     ordered = sorted([event for event in events if event.restored_at is not None and start <= event.started_at.astimezone(timezone.utc) < end], key=lambda e: e.started_at)
-    intervals = [(ordered[i + 1].started_at.astimezone(timezone.utc) - ordered[i].restored_at.astimezone(timezone.utc)).total_seconds() / 3600 for i in range(len(ordered) - 1) if ordered[i + 1].started_at.astimezone(timezone.utc) >= ordered[i].restored_at.astimezone(timezone.utc)]
+    intervals = [(_utc(ordered[i + 1].started_at) - _utc(ordered[i].restored_at)).total_seconds() / 3600 for i in range(len(ordered) - 1) if ordered[i + 1].started_at.astimezone(timezone.utc) >= ordered[i].restored_at.astimezone(timezone.utc)]
     mtbf = sum(intervals) / len(intervals) if intervals else None
     return {"downtime_hours": round(sum(overlap), 2), "downtime_events": len([e for e in events if start <= e.started_at.astimezone(timezone.utc) < end]),
         "open_downtime_events": sum(e.restored_at is None for e in events),
