@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.audit import record_audit
 from app.database import get_db
-from app.models import PartInventory, User, WorkOrder, WorkOrderLaborEntry, WorkOrderPartUsage, WorkOrderPartReservation
+from app.models import Factory, PartInventory, User, WorkOrder, WorkOrderLaborEntry, WorkOrderPartUsage, WorkOrderPartReservation
 from app.inventory import notify_if_reorder_crossed, reserved_quantity
 from app.routers.auth import get_current_user, require_knowledge_editor
 
@@ -441,7 +441,7 @@ def work_order_costs(
     part_total = sum((Decimal(row.quantity) * Decimal(row.unit_cost_snapshot) for row in part_rows), Decimal("0"))
     labor_total = sum((Decimal(row.hours) * Decimal(row.hourly_rate) for row in labor_rows), Decimal("0"))
     return {
-        "work_order_id": str(order.id), "currency": db.get(__import__("app.models", fromlist=["Factory"]).Factory, user.factory_id).currency_code,
+        "work_order_id": str(order.id), "currency": db.get(Factory, user.factory_id).currency_code,
         "parts_cost": round(float(part_total), 2), "labor_cost": round(float(labor_total), 2),
         "total_cost": round(float(part_total + labor_total), 2),
         "parts_lines": len(part_rows), "labor_entries": len(labor_rows),
