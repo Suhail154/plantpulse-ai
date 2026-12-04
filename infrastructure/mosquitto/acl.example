@@ -1,0 +1,7 @@
+# The ingestion worker can read all registered sensor telemetry.
+user plantpulse-ingestor
+topic read plantpulse/v1/+/telemetry
+
+# Each device username must exactly equal its registered sensor_code.
+# This pattern grants write access only to that device's own telemetry topic.
+pattern write plantpulse/v1/%u/telemetry
