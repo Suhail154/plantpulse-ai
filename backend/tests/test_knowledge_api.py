@@ -11,7 +11,7 @@ from app.database import Base, get_db
 from app.main import app
 from app.routers import knowledge
 from app import knowledge_ingestion
-from app.models import KnowledgeIngestionJob
+from app.models import AuditLog, KnowledgeIngestionJob
 
 
 @pytest.fixture()
@@ -429,6 +429,43 @@ def test_original_document_can_be_downloaded_and_deleted_from_local_storage(clie
     deleted = client.delete(f"/api/v1/knowledge/documents/{document_id}")
     assert deleted.status_code == 204
     assert client.get(f"/api/v1/knowledge/documents/{document_id}/download").status_code == 404
+
+
+def test_original_document_download_rejects_modified_storage_and_audits_failure(client, monkeypatch, tmp_path):
+    from app.config import settings
+    monkeypatch.setattr(settings, "rag_storage_dir", str(tmp_path / "knowledge"))
+    monkeypatch.setattr(knowledge_ingestion, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("integrity.txt", io.BytesIO(b"Original maintenance content."), "text/plain")},
+    )
+    assert uploaded.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+    document_id = client.get(
+        f"/api/v1/knowledge/ingestion-jobs/{uploaded.json()['job_id']}"
+    ).json()["document_id"]
+
+    stored_files = [path for path in (tmp_path / "knowledge").rglob("*") if path.is_file()]
+    assert len(stored_files) == 1
+    stored_files[0].write_bytes(b"Modified content that no longer matches the original hash.")
+
+    response = client.get(f"/api/v1/knowledge/documents/{document_id}/download")
+    assert response.status_code == 409
+    assert "SHA-256 integrity check" in response.json()["detail"]
+
+    db_generator = app.dependency_overrides[get_db]()
+    db = next(db_generator)
+    try:
+        event = db.scalar(
+            select(AuditLog).where(
+                AuditLog.action == "knowledge_document.integrity_check_failed",
+                AuditLog.resource_id == document_id,
+            )
+        )
+        assert event is not None
+        assert event.details["expected_sha256"] != event.details["actual_sha256"]
+    finally:
+        db.close()
 
 
 def test_original_document_download_is_factory_scoped(client, monkeypatch, tmp_path):
