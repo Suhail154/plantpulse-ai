@@ -248,6 +248,10 @@ def test_worker_recovers_stale_processing_job(client, monkeypatch):
 
 def test_document_revision_preserves_history_and_uses_latest_for_rag(client, monkeypatch):
     monkeypatch.setattr(knowledge, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
+    asset = client.post("/api/v1/equipment", json={
+        "equipment_code": "MTR-001", "name": "Revision test motor", "equipment_type": "electric_motor"
+    })
+    assert asset.status_code == 201
     original = b"Motor manual revision one. Inspect bearing every 100 operating hours."
     first = client.post(
         "/api/v1/knowledge/documents",
@@ -420,6 +424,14 @@ def test_original_document_download_is_factory_scoped(client, monkeypatch, tmp_p
 
 
 def test_ask_scopes_results_to_selected_equipment_and_returns_revision_metadata(client, monkeypatch):
+    motor_asset = client.post("/api/v1/equipment", json={
+        "equipment_code": "MTR-101", "name": "Scope test motor", "equipment_type": "electric_motor"
+    })
+    pump_asset = client.post("/api/v1/equipment", json={
+        "equipment_code": "PMP-201", "name": "Scope test pump", "equipment_type": "pump"
+    })
+    assert motor_asset.status_code == 201
+    assert pump_asset.status_code == 201
     motor_content = b"Inspect motor bearing vibration and temperature using approved procedure."
     pump_content = b"Inspect pump bearing vibration and temperature using approved procedure."
     motor = client.post(
