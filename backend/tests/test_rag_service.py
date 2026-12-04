@@ -225,3 +225,32 @@ def test_local_bm25_returns_no_results_for_unmatched_query():
 
     rows = [(SimpleNamespace(content="Inspect pump seals and discharge pressure."), object())]
     assert rank_local_chunks("wireless network password", rows, top_k=5) == []
+
+
+def test_local_retrieval_evaluation_reports_metrics():
+    from app.rag_evaluation import evaluate_local_retrieval
+
+    corpus = [
+        {"document_id": "motor", "content": "Motor bearing vibration and temperature inspection."},
+        {"document_id": "pump", "content": "Pump seal leakage and discharge pressure."},
+    ]
+    cases = [
+        {"question": "motor bearing vibration", "relevant_document_ids": ["motor"]},
+        {"question": "pump seal leakage", "relevant_document_ids": ["pump"]},
+    ]
+    result = evaluate_local_retrieval(cases, corpus, top_k=1)
+    assert result["evaluated_queries"] == 2
+    assert result["precision_at_k"] == 1.0
+    assert result["recall_at_k"] == 1.0
+    assert result["mean_reciprocal_rank"] == 1.0
+
+
+def test_local_retrieval_evaluation_rejects_empty_labels():
+    import pytest
+    from app.rag_evaluation import evaluate_local_retrieval
+
+    with pytest.raises(ValueError):
+        evaluate_local_retrieval(
+            [{"question": "motor bearing", "relevant_document_ids": []}],
+            [{"document_id": "motor", "content": "Motor bearing inspection."}],
+        )
