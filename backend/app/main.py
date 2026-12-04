@@ -6,8 +6,12 @@ from app.routers.telemetry import router as telemetry_router
 from app.routers.gateways import router as gateways_router
 from app.routers.anomalies import router as anomalies_router
 from app.routers.knowledge import router as knowledge_router
+from app.routers.auth import router as auth_router
 
-app = FastAPI(title=settings.app_name, version="0.5.0")
+if settings.app_env == "production" and settings.jwt_secret_key == "development-only-change-this-secret-before-deploying":
+    raise RuntimeError("JWT_SECRET_KEY must be set to a unique secret in production.")
+
+app = FastAPI(title=settings.app_name, version="0.6.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
@@ -18,10 +22,11 @@ app.add_middleware(
 
 @app.get("/health", tags=["system"])
 def health():
-    return {"status": "ok", "service": "plantpulse-api", "version": "0.4.0"}
+    return {"status": "ok", "service": "plantpulse-api", "version": "0.6.0"}
 
 app.include_router(equipment_router, prefix=settings.api_v1_prefix)
 app.include_router(telemetry_router, prefix=settings.api_v1_prefix)
 app.include_router(gateways_router, prefix=settings.api_v1_prefix)
 app.include_router(anomalies_router, prefix=settings.api_v1_prefix)
 app.include_router(knowledge_router, prefix=settings.api_v1_prefix)
+app.include_router(auth_router, prefix=settings.api_v1_prefix)
