@@ -59,8 +59,24 @@ def _client() -> OpenAI:
 
 
 def create_embeddings(texts: list[str]) -> list[list[float]]:
-    response = _client().embeddings.create(model=settings.rag_embedding_model, input=texts)
-    return [item.embedding for item in response.data]
+    """Embed in bounded batches so large manuals do not exceed provider request limits."""
+    client = _client()
+    embeddings: list[list[float]] = []
+    for offset in range(0, len(texts), 64):
+        batch = texts[offset:offset + 64]
+        response = client.embeddings.create(
+            model=settings.rag_embedding_model,
+            input=batch,
+        )
+        ordered = sorted(response.data, key=lambda item: item.index)
+        if len(ordered) != len(batch):
+            raise RuntimeError("Embedding provider returned an incomplete batch.")
+        for item in ordered:
+            vector = item.embedding
+            if not vector or any(not math.isfinite(value) for value in vector):
+                raise RuntimeError("Embedding provider returned an invalid vector.")
+            embeddings.append(vector)
+    return embeddings
 
 
 def cosine_similarity(left: list[float], right: list[float]) -> float:
