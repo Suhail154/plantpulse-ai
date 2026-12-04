@@ -241,22 +241,73 @@ def cosine_similarity(left: list[float], right: list[float]) -> float:
     return dot / (left_norm * right_norm)
 
 
+def find_potential_source_conflicts(context_blocks: list[dict]) -> list[dict]:
+    """Flag cautious numeric discrepancies across distinct source documents."""
+    measurement_pattern = re.compile(
+        r"(?<![a-z0-9])(-?\\d+(?:\\.\\d+)?)\\s*(°\\s*c|celsius|bar|psi|kpa|mpa|mm|cm|inches|inch|rpm|hz|amps?|a)\\b",
+        re.IGNORECASE,
+    )
+    findings = []
+    for left_index, left in enumerate(context_blocks):
+        left_document = left.get("document_id") or left.get("citation")
+        left_terms = set(_search_tokens(left.get("content", "")))
+        left_values = {
+            (unit.lower().replace(" ", ""), float(value))
+            for value, unit in measurement_pattern.findall(left.get("content", ""))
+        }
+        for right in context_blocks[left_index + 1:]:
+            right_document = right.get("document_id") or right.get("citation")
+            if left_document == right_document:
+                continue
+            shared_terms = left_terms & set(_search_tokens(right.get("content", "")))
+            if len(shared_terms) < 2:
+                continue
+            right_values = {
+                (unit.lower().replace(" ", ""), float(value))
+                for value, unit in measurement_pattern.findall(right.get("content", ""))
+            }
+            for left_unit, left_value in left_values:
+                for right_unit, right_value in right_values:
+                    if left_unit == right_unit and left_value != right_value:
+                        findings.append({
+                            "citations": [left.get("citation"), right.get("citation")],
+                            "unit": left_unit,
+                            "values": sorted({left_value, right_value}),
+                            "shared_terms": sorted(shared_terms)[:5],
+                        })
+    return findings
+
+
 def answer_with_sources(question: str, context_blocks: list[dict]) -> str:
     if settings.rag_provider == "local":
         selected = context_blocks[:3]
         if not selected:
             return "I could not find supporting maintenance-manual excerpts."
-        excerpts = "\n\n".join(
-            f"- {block['content'].strip()} [{block['citation']}]"
+        excerpts = "\\n\\n".join(
+            f"- [{block['citation']}] {block.get('document_title') or 'Uploaded document'}"
+            f"{f', page {block.get("page_number")}' if block.get('page_number') else ''}: "
+            f"{block['content'].strip()}"
             for block in selected
         )
+        conflicts = find_potential_source_conflicts(selected)
+        conflict_note = ""
+        if conflicts:
+            labels = ", ".join(
+                "/".join(item["citations"]) + f" ({item['values'][0]:g} vs {item['values'][1]:g} {item['unit']})"
+                for item in conflicts
+            )
+            conflict_note = (
+                "\\n\\nPotential source discrepancy detected: " + labels + ". "
+                "This automated flag may be a false positive. Do not choose, combine, or average these values; "
+                "ask the equipment owner or manufacturer to confirm the currently approved limit."
+            )
         return (
             "I found these potentially relevant passages in the uploaded maintenance documents. "
-            "They are excerpts, not a confirmed diagnosis or a substitute for the equipment-specific procedure:\n"
-            f"{excerpts}\n\n"
-            "A qualified maintenance person should verify applicability, equipment state, and safety requirements. "
-            "If cited documents contain different limits or procedures, do not combine or average them; "
-            "confirm the currently approved revision with the equipment owner or manufacturer."
+            "They are source excerpts, not a confirmed diagnosis or an approved work instruction:\\n"
+            f"{excerpts}{conflict_note}\\n\\n"
+            "A qualified maintenance person must verify the equipment identity, current document revision, "
+            "equipment state, and site safety requirements before acting. If sources appear inconsistent, "
+            "do not combine or average their instructions; confirm the approved procedure with the equipment owner or manufacturer."
         )
     if settings.rag_provider != "openai":
         raise RuntimeError("RAG_PROVIDER must be either 'local' or 'openai'.")
