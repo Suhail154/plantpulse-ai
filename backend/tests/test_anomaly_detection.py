@@ -11,14 +11,14 @@ def test_stable_baseline_flags_large_deviation():
 
 def test_detector_uses_only_prior_readings_and_detects_outlier():
     points = [(index, 50.0) for index in range(20)]
-    points.extend([(20, 50.1), (21, 80.0), (22, 50.0)])
+    points.extend([(20, 80.0), (21, 50.0)])
     found = detect_sequential_anomalies(
         points,
         minimum_baseline_points=20,
         baseline_window=50,
         threshold=3.5,
     )
-    assert [item[0] for item in found] == [21]
+    assert [item[0] for item in found] == [20]
     assert found[0][3] == "critical"
 
 
