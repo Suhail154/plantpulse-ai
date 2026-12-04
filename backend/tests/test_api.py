@@ -994,3 +994,49 @@ def test_non_admin_cannot_list_factory_team(client):
     client.headers["Authorization"] = "Bearer " + login.json()["access_token"]
     response = client.get("/api/v1/auth/users")
     assert response.status_code == 403
+
+
+def test_equipment_health_summary_reports_latest_telemetry_and_no_telemetry(client):
+    equipment_id = create_motor_and_sensor(client)
+    empty = client.get("/api/v1/analytics/equipment-health")
+    assert empty.status_code == 200
+    assert empty.json()["summary"]["no_telemetry"] == 1
+    assert empty.json()["items"][0]["condition_status"] == "no_telemetry"
+
+    from datetime import datetime, timezone
+    timestamp = datetime.now(timezone.utc).isoformat()
+    csv_content = (
+        "event_id,sensor_code,timestamp,value,unit\\n"
+        f"health-event-1,TEST-MTR-TEMP,{timestamp},63.5,degC\\n"
+    )
+    uploaded = client.post("/api/v1/telemetry/upload-csv",
+        files={"file": ("health.csv", io.BytesIO(csv_content.encode()), "text/csv")})
+    assert uploaded.status_code == 200 and uploaded.json()["accepted"] == 1
+
+    response = client.get("/api/v1/analytics/equipment-health")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["summary"]["total"] == 1
+    item = body["items"][0]
+    assert item["equipment_id"] == equipment_id
+    assert item["condition_status"] == "normal"
+    assert item["sensors_with_readings"] == 1
+    assert item["latest_sensors"][0]["value"] == 63.5
+    assert item["latest_sensors"][0]["unit"] == "degC"
+    assert "not an ML health score" in body["interpretation"]
+
+
+def test_equipment_health_is_factory_scoped(client):
+    equipment_id = create_motor_and_sensor(client)
+    other = TestClient(app)
+    registered = other.post("/api/v1/auth/register", json={
+        "factory_name": "Separate Health Factory", "full_name": "Health Admin",
+        "email": "health-other@test.example", "password": "Strong-Health-Password-123!",
+    })
+    assert registered.status_code == 201
+    other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
+    result = other.get("/api/v1/analytics/equipment-health")
+    assert result.status_code == 200
+    assert result.json()["items"] == []
+    assert result.json()["summary"]["total"] == 0
+    other.close()
