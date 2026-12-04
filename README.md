@@ -1198,6 +1198,10 @@ Run the non-destructive local project check from the backend directory with `pyt
 
 `docs/RELEASE_NOTES.md` labels the current deliverable as `0.1.0-local-preview`, summarizes implemented capabilities and automated verification paths, and states the limitations that prevent production approval. This is a preview label only; no production release or live deployment is being claimed.
 
+### Release-candidate CI evidence (M9.10)
+
+The latest documented local preview verification includes successful backend tests plus PostgreSQL/pgvector integration (`47414037396`), frontend build (`47412600430`), local Compose black-box smoke test (`47414037507`), and production Compose configuration plus both application image builds and backup-script syntax validation (`47414430772`). Run IDs, commit SHAs, corrected smoke-test findings and the remaining deployment blockers are recorded in `docs/RELEASE_READINESS.md`. These results establish a locally tested preview, not a production release.
+
 ### Compose database and document-volume alignment (M9.5)
 
 Both Compose profiles now use the pgvector-enabled PostgreSQL 16 image required by the database migrations. The production profile mounts a shared persistent knowledge-document volume into both the API and ingestion worker and sets the local RAG provider/storage path explicitly; the production deployment guide also calls out that this volume must be backed up separately from PostgreSQL. CI validates the production Compose configuration and builds both application images. The disposable local stack smoke test exposed and helped correct the missing pgvector dependency and an inaccurate PostgreSQL insert row count; its final successful run is still required before the checklist can be closed.
