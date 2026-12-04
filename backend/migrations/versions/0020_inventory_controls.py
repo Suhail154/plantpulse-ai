@@ -21,11 +21,11 @@ def upgrade():
         op.add_column("part_inventory", sa.Column("reorder_level", sa.Numeric(14, 3), nullable=False, server_default="0"))
     part_checks = {constraint.get("name") for constraint in inspector.get_check_constraints("part_inventory")}
     if "ck_part_inventory_nonnegative_reorder_level" not in part_checks:
-        op.create_check_constraint(
-            "ck_part_inventory_nonnegative_reorder_level",
-            "part_inventory",
-            "reorder_level >= 0",
-        )
+        with op.batch_alter_table("part_inventory") as batch_op:
+            batch_op.create_check_constraint(
+                "ck_part_inventory_nonnegative_reorder_level",
+                "reorder_level >= 0",
+            )
 
     if not inspector.has_table("work_order_part_reservations"):
         op.create_table(
