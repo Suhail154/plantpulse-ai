@@ -326,7 +326,8 @@ def ask_maintenance_question(
             "filename": document.filename,
             "page_number": chunk.page_number,
             "chunk_index": chunk.chunk_index,
-            "similarity": round(score, 4),
+            "retrieval_score": round(score, 4),
+            "score_type": "bm25" if settings.rag_provider == "local" else "cosine_similarity",
             "excerpt": chunk.content[:700],
         })
     try:
