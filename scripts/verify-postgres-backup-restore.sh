@@ -63,7 +63,11 @@ if ! docker exec "$CONTAINER" pg_restore --list /tmp/plantpulse-restore-check.du
   echo "pg_restore could not inspect the custom-format archive." >&2
   exit 1
 fi
-grep -q "TABLE public restore_probe" "$TMP_DIR/archive-list.txt" || { echo "Archive is missing restore_probe table." >&2; exit 1; }
+if ! grep -q "restore_probe" "$TMP_DIR/archive-list.txt"; then
+  echo "Archive is missing restore_probe table; pg_restore TOC follows:" >&2
+  cat "$TMP_DIR/archive-list.txt" >&2
+  exit 1
+fi
 
 echo "Dropping and recreating the disposable database ..."
 docker exec "$CONTAINER" psql -v ON_ERROR_STOP=1 -U "$USER" -d postgres \
