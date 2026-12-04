@@ -7,6 +7,25 @@ from sqlalchemy.types import TypeDecorator
 from pgvector.sqlalchemy import Vector
 from app.database import Base
 
+
+class DeviceCredential(Base):
+    __tablename__ = "device_credentials"
+    __table_args__ = (
+        UniqueConstraint("factory_id", "sensor_id", name="uq_device_credentials_factory_sensor"),
+        Index("ix_device_credentials_factory_active", "factory_id", "is_active"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
+    sensor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sensors.id", ondelete="CASCADE"), nullable=False, unique=True)
+    device_code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
     __table_args__ = (Index("ix_audit_logs_factory_created", "factory_id", "created_at"),)
@@ -45,10 +64,12 @@ class EquipmentType(str, enum.Enum):
     electric_motor = "electric_motor"
     pump = "pump"
 
+
 class EquipmentStatus(str, enum.Enum):
     active = "active"
     inactive = "inactive"
     maintenance = "maintenance"
+
 
 class Equipment(Base):
     __tablename__ = "equipment"
@@ -64,6 +85,7 @@ class Equipment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     sensors: Mapped[list["Sensor"]] = relationship(back_populates="equipment", cascade="all, delete-orphan")
 
+
 class Sensor(Base):
     __tablename__ = "sensors"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -74,6 +96,7 @@ class Sensor(Base):
     description: Mapped[str | None] = mapped_column(String(250), nullable=True)
     equipment: Mapped[Equipment] = relationship(back_populates="sensors")
     readings: Mapped[list["SensorReading"]] = relationship(back_populates="sensor", cascade="all, delete-orphan")
+
 
 class SensorReading(Base):
     __tablename__ = "sensor_readings"
@@ -95,7 +118,6 @@ class SensorReading(Base):
 
 class GatewayStatus(Base):
     __tablename__ = "gateway_status"
-
     gateway_id: Mapped[str] = mapped_column(String(100), primary_key=True)
     factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
     protocol: Mapped[str] = mapped_column(String(32), default="opcua")
@@ -113,14 +135,9 @@ class AnomalyEvent(Base):
         UniqueConstraint("reading_id", name="uq_anomaly_events_reading_id"),
         Index("ix_anomaly_events_sensor_detected", "sensor_id", "detected_at"),
     )
-
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    reading_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("sensor_readings.id", ondelete="CASCADE"), nullable=False
-    )
-    sensor_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("sensors.id", ondelete="CASCADE"), nullable=False
-    )
+    reading_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sensor_readings.id", ondelete="CASCADE"), nullable=False)
+    sensor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sensors.id", ondelete="CASCADE"), nullable=False)
     observed_value: Mapped[float] = mapped_column(Float, nullable=False)
     baseline_median: Mapped[float] = mapped_column(Float, nullable=False)
     baseline_scale: Mapped[float] = mapped_column(Float, nullable=False)
@@ -150,13 +167,10 @@ class KnowledgeDocument(Base):
     equipment_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
     equipment_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    chunks: Mapped[list["KnowledgeChunk"]] = relationship(
-        back_populates="document", cascade="all, delete-orphan", passive_deletes=True
-    )
+    chunks: Mapped[list["KnowledgeChunk"]] = relationship(back_populates="document", cascade="all, delete-orphan", passive_deletes=True)
 
 
 class EmbeddingVector(TypeDecorator):
-    """Use pgvector in PostgreSQL and JSON in SQLite test databases."""
     impl = JSON
     cache_ok = True
     comparator_factory = Vector.comparator_factory
@@ -175,9 +189,7 @@ class KnowledgeChunk(Base):
     __tablename__ = "knowledge_chunks"
     __table_args__ = (Index("ix_knowledge_chunks_document_id", "document_id"),)
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    document_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("knowledge_documents.id", ondelete="CASCADE"), nullable=False
-    )
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("knowledge_documents.id", ondelete="CASCADE"), nullable=False)
     chunk_index: Mapped[int] = mapped_column(nullable=False)
     page_number: Mapped[int | None] = mapped_column(nullable=True)
     content: Mapped[str] = mapped_column(String(6000), nullable=False)
@@ -192,7 +204,6 @@ class KnowledgeIngestionJob(Base):
         Index("ix_knowledge_ingestion_jobs_status_created", "status", "created_at"),
         Index("ix_knowledge_ingestion_jobs_content_hash", "content_sha256"),
     )
-
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -206,12 +217,7 @@ class KnowledgeIngestionJob(Base):
     attempts: Mapped[int] = mapped_column(default=0, nullable=False)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(String(1000), nullable=True)
-    document_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("knowledge_documents.id", ondelete="SET NULL"), nullable=True
-    )
-    supersedes_document_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("knowledge_documents.id", ondelete="SET NULL"), nullable=True
-    )
+    document_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("knowledge_documents.id", ondelete="SET NULL"), nullable=True)
+    supersedes_document_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("knowledge_documents.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
