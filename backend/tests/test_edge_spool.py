@@ -1,5 +1,7 @@
 import json
 
+"""Regression tests for the persistent edge-side telemetry queue."""
+
 from edge.publish_sample import Spool
 
 
