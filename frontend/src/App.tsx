@@ -6,13 +6,15 @@ import { FactoryTeamPage, GatewaysPage, AuditPage, SLAPoliciesPage } from "./pag
 import { InventoryPage } from "./pages/InventoryPage";
 import { WorkOrderCosts } from "./pages/WorkOrderCosts";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
+import { EquipmentHealthPage } from "./pages/EquipmentHealthPage";
 
 type Overview = { downtime_hours: number; downtime_events: number; open_downtime_events: number; mttr_hours: number | null; mtbf_hours: number | null; work_orders_created: number; work_orders_completed: number; anomaly_events: number };
-type NavKey = "overview" | "equipment" | "anomalies" | "preventive" | "work-orders" | "knowledge" | "notifications" | "team" | "gateways" | "audit" | "sla" | "inventory" | "analytics";
+type NavKey = "overview" | "equipment" | "anomalies" | "preventive" | "work-orders" | "knowledge" | "notifications" | "team" | "gateways" | "audit" | "sla" | "inventory" | "analytics" | "equipment-health";
 const nav = [
   { key: "overview" as NavKey, label: "Overview", icon: LayoutDashboard },
   { key: "analytics" as NavKey, label: "Analytics & reports", icon: Activity },
   { key: "equipment" as NavKey, label: "Equipment", icon: Cpu },
+  { key: "equipment-health" as NavKey, label: "Equipment health", icon: Gauge },
   { key: "anomalies" as NavKey, label: "Anomaly alerts", icon: AlertTriangle },
   { key: "preventive" as NavKey, label: "Preventive maintenance", icon: Wrench },
   { key: "work-orders" as NavKey, label: "Work orders", icon: ClipboardList },
