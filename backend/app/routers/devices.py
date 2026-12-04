@@ -7,6 +7,8 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from pwdlib import PasswordHash
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from app.audit import record_audit
 from app.database import get_db
@@ -25,6 +27,20 @@ def _new_secret() -> str:
     return secrets.token_urlsafe(32)
 
 
+def _new_signing_keypair() -> tuple[str, str]:
+    private_key = Ed25519PrivateKey.generate()
+    private_pem = private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    ).decode("ascii")
+    public_pem = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo,
+    ).decode("ascii")
+    return private_pem, public_pem
+
+
 def _device_response(device: DeviceCredential) -> dict:
     return {
         "device_id": str(device.id),
@@ -36,6 +52,7 @@ def _device_response(device: DeviceCredential) -> dict:
         "rotated_at": device.rotated_at,
         "revoked_at": device.revoked_at,
         "last_seen_at": device.last_seen_at,
+        "has_signing_key": bool(device.public_key_pem),
     }
 
 
@@ -56,11 +73,13 @@ def provision_device(
     if db.scalar(select(DeviceCredential).where(DeviceCredential.sensor_id == sensor.id)):
         raise HTTPException(status_code=409, detail="A device credential is already registered for this sensor.")
     secret = _new_secret()
+    private_key_pem, public_key_pem = _new_signing_keypair()
     device = DeviceCredential(
         factory_id=factory_id,
         sensor_id=sensor.id,
         device_code=sensor.sensor_code,
         password_hash=password_hash.hash(secret),
+        public_key_pem=public_key_pem,
     )
     db.add(device)
     db.flush()
@@ -74,6 +93,8 @@ def provision_device(
     response = _device_response(device)
     response["one_time_password"] = secret
     response["broker_username"] = device.device_code
+    response["device_private_key_pem"] = private_key_pem
+    response["signature_algorithm"] = "Ed25519"
     return response
 
 
@@ -104,7 +125,9 @@ def rotate_device_secret(
     if device is None:
         raise HTTPException(status_code=404, detail="Device not found.")
     secret = _new_secret()
+    private_key_pem, public_key_pem = _new_signing_keypair()
     device.password_hash = password_hash.hash(secret)
+    device.public_key_pem = public_key_pem
     device.rotated_at = datetime.now(timezone.utc)
     device.is_active = True
     device.revoked_at = None
@@ -114,7 +137,13 @@ def rotate_device_secret(
         details={"device_code": device.device_code},
     )
     db.commit()
-    return {"device_id": str(device.id), "broker_username": device.device_code, "one_time_password": secret}
+    return {
+        "device_id": str(device.id),
+        "broker_username": device.device_code,
+        "one_time_password": secret,
+        "device_private_key_pem": private_key_pem,
+        "signature_algorithm": "Ed25519",
+    }
 
 
 @router.delete("/devices/{device_id}", status_code=204)
