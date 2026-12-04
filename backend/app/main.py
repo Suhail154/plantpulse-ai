@@ -19,18 +19,18 @@ if settings.app_env == "production" and (
 ):
     raise RuntimeError("JWT_SECRET_KEY must be set to a unique secret in production.")
 
-app = FastAPI(title=settings.app_name, version="0.6.0")
+app = FastAPI(title=settings.app_name, version="0.7.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
 @app.get("/health", tags=["system"])
 def health():
-    return {"status": "ok", "service": "plantpulse-api", "version": "0.6.0"}
+    return {"status": "ok", "service": "plantpulse-api", "version": "0.7.0"}
 
 app.include_router(equipment_router, prefix=settings.api_v1_prefix)
 app.include_router(telemetry_router, prefix=settings.api_v1_prefix)
