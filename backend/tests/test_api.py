@@ -195,6 +195,11 @@ def test_audit_logs_are_factory_scoped_and_admin_only(client):
     create_motor_and_sensor(client)
     logs = client.get("/api/v1/audit-logs")
     assert logs.status_code == 200
+    export = client.get("/api/v1/audit-logs/export")
+    assert export.status_code == 200
+    assert "text/csv" in export.headers["content-type"]
+    assert "equipment.created" in export.text
+    assert "factory_id" in export.text.splitlines()[0]
     actions = {item["action"] for item in logs.json()}
     assert "equipment.created" in actions
     assert "sensor.created" in actions
@@ -223,6 +228,7 @@ def test_audit_logs_are_factory_scoped_and_admin_only(client):
     })
     technician.headers["Authorization"] = "Bearer " + login.json()["access_token"]
     assert technician.get("/api/v1/audit-logs").status_code == 403
+    assert technician.get("/api/v1/audit-logs/export").status_code == 403
     technician.close()
     other.close()
 
@@ -241,6 +247,7 @@ def test_device_provisioning_rotation_revocation_and_factory_scope(client):
     assert len(first["one_time_password"]) >= 40
     assert first["signature_algorithm"] == "Ed25519"
     assert "BEGIN PRIVATE KEY" in first["device_private_key_pem"]
+    assert first["expires_at"] is not None
     listed_device = client.get("/api/v1/devices").json()[0]
     assert listed_device["has_signing_key"] is True
     assert "device_private_key_pem" not in listed_device
@@ -296,3 +303,14 @@ def test_only_factory_admin_can_provision_devices(client):
     assert technician.post("/api/v1/devices", json={"sensor_id": sensor_id}).status_code == 403
     technician.close()
     other.close()
+
+
+
+def test_audit_export_rejects_naive_dates_and_oversized_limit(client):
+    create_motor_and_sensor(client)
+    response = client.get("/api/v1/audit-logs/export", params={"since": "2026-12-01T00:00:00"})
+    assert response.status_code == 400
+    assert "timezone" in response.json()["detail"]
+    invalid_range = client.get("/api/v1/audit-logs/export", params={"since": "2026-12-05T00:00:00Z", "until": "2026-12-04T00:00:00Z"})
+    assert invalid_range.status_code == 400
+    assert client.get("/api/v1/audit-logs/export", params={"limit": 10001}).status_code == 422
