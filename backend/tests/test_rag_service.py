@@ -254,3 +254,30 @@ def test_local_retrieval_evaluation_rejects_empty_labels():
             [{"question": "motor bearing", "relevant_document_ids": []}],
             [{"document_id": "motor", "content": "Motor bearing inspection."}],
         )
+
+
+def test_local_bm25_matches_common_maintenance_synonyms():
+    from types import SimpleNamespace
+    from app.rag_service import rank_local_chunks
+
+    bearing_doc = SimpleNamespace(title="Motor bearing manual")
+    unrelated_doc = SimpleNamespace(title="Pump seal manual")
+    rows = [
+        (SimpleNamespace(content="Motor bearing temperature and vibration inspection procedure."), bearing_doc),
+        (SimpleNamespace(content="Pump mechanical seal leakage inspection."), unrelated_doc),
+    ]
+    # "overheating" and "shaking" should match "temperature" and "vibration".
+    ranked = rank_local_chunks("motor bearing overheating and shaking", rows, top_k=2)
+    assert ranked
+    assert ranked[0][2] is bearing_doc
+
+
+def test_local_bm25_matches_grease_to_lubrication():
+    from types import SimpleNamespace
+    from app.rag_service import rank_local_chunks
+
+    doc = SimpleNamespace(title="Motor maintenance manual")
+    rows = [(SimpleNamespace(content="Motor lubrication interval and approved lubricant quantity."), doc)]
+    ranked = rank_local_chunks("motor grease schedule", rows, top_k=1)
+    assert len(ranked) == 1
+    assert ranked[0][2] is doc
