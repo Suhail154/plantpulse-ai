@@ -23,4 +23,9 @@ Set `VITE_API_URL` to the backend API root, for example `http://localhost:8000/a
 - Work orders, knowledge documents and cited assistant responses
 - In-app notifications
 
+- Factory team directory and engineer/technician account creation (factory admin)
+- Gateway last-known status view
+- Factory audit log filters and authenticated CSV export (factory admin)
+- Factory SLA policy configuration (factory admin)
+
 The UI displays API-backed readings and records. The overview's weekly activity sparkline is sample presentation data and is labelled accordingly. No UI feature sends control commands to industrial equipment.
