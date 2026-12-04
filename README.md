@@ -1129,6 +1129,10 @@ The Knowledge Base now includes a factory-scoped governance overview with counts
 
 
 
+### End-to-end RAG manual lifecycle regression (M7.25)
+
+The backend regression suite now exercises one complete factory-scoped workflow: register equipment, upload and ingest a manual, approve it, retrieve a cited answer, upload a replacement revision, confirm standard retrieval abstains while the new revision is pending review, inspect the pending revision only in review mode (with a visible warning), approve it, and verify standard retrieval cites only the approved current revision. The test also checks that a mismatched equipment code does not retrieve the asset-specific manual, that the original revision can still be listed in version history, and that the approved current original can be downloaded unchanged. This is an automated synthetic-text integration test using the local retrieval path; it is not a real factory trial or evidence of diagnostic accuracy.
+
 ### Original manual integrity verification (M7.24)
 
 Before serving an authenticated original-manual download, the API streams the stored file through SHA-256 and compares the result with the hash recorded at ingestion. If the file is missing, the existing not-found response is returned; if its contents no longer match, the API refuses the download with HTTP 409 and writes a factory-scoped `knowledge_document.integrity_check_failed` audit event containing the expected and observed hashes. The check uses bounded 1 MiB reads rather than loading the entire file into memory. This detects accidental or unauthorized changes to the local stored copy; it does not prove that the uploaded source was authentic, protect against a privileged attacker changing both the file and database, or replace encrypted, access-controlled backups and storage permissions.
