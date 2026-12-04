@@ -231,6 +231,42 @@ The gateway refuses to start with `APP_ENV=production` unless `OPCUA_SECURITY_ST
 - Unit tests cover mapping validation, numeric/timestamp checks, and read-only polling behavior. A live OPC UA server + PostgreSQL end-to-end test and vendor-specific commissioning remain required.
 - This gateway is a polling collector, not a complete OPC UA subscription/alarm/history implementation. Sampling rate, deadband, server limits, and data quality must be validated with the plant.
 
+### Provision and manage MQTT devices
+
+A factory administrator provisions one credential per registered sensor:
+
+```http
+POST /api/v1/devices
+Authorization: Bearer <factory-admin-token>
+Content-Type: application/json
+
+{"sensor_id":"<sensor-uuid>"}
+```
+
+The response includes a device username (the sensor code) and a randomly generated `one_time_password`. Copy that password immediately into the approved Mosquitto password file; it is never returned by the list endpoint and only its Argon2 hash is stored by PlantPulse. Do not paste it into tickets, source control, or shared logs.
+
+For a broker using the secure Compose profile, add the username and set its password interactively on the broker host (the password file is mounted read-only inside the container):
+
+```bash
+mosquitto_passwd secrets/mosquitto/passwords YOUR_SENSOR_CODE
+```
+
+Paste the one-time password when prompted, then restart/reload Mosquitto using the deployment's approved procedure. The ACL template grants each username write access only to `plantpulse/v1/<username>/telemetry`; keep the username exactly equal to the registered sensor code. Never use the development anonymous broker on a factory network.
+
+The edge publisher defaults its MQTT username to `--sensor-code`. Set the one-time password through `PLANTPULSE_MQTT_PASSWORD` (preferred) and use TLS CA settings for the secure listener:
+
+```bash
+export PLANTPULSE_MQTT_PASSWORD='paste-the-one-time-password-securely'
+python backend/edge/publish_sample.py --host YOUR_BROKER_HOST --port 8883 --ca-cert /path/to/ca.crt --sensor-code YOUR_SENSOR_CODE --value 64.2 --unit degC
+```
+
+Manage the credential lifecycle with:
+- `GET /api/v1/devices` — list factory devices and last-seen timestamps (never secrets).
+- `POST /api/v1/devices/{device_id}/rotate` — rotate the password; update the Mosquitto password file with the returned one-time password and reload the broker immediately.
+- `DELETE /api/v1/devices/{device_id}` — revoke the device. The ingestion worker rejects messages from revoked/unprovisioned devices even if the broker still accepts a stale password.
+
+**Important integration boundary:** the API does not directly edit or reload Mosquitto's password file. Broker authentication and per-username topic ACLs remain the first line of MQTT authentication; the ingestion worker independently checks that the sensor has an active factory-owned device registration. On rotation, the operator must update the broker password file and reload the broker to invalidate the previous broker password. Device provisioning and revocation are audited.
+
 ## M3 anomaly detection (explainable baseline)
 
 M3 introduces a transparent, univariate detector for each registered sensor. It compares each reading with a rolling window of **earlier readings only**. It uses the rolling median as the baseline center and a robust scale derived from median absolute deviation (MAD), with an interquartile-range fallback for stable or quantized signals.
@@ -411,7 +447,7 @@ Knowledge documents and ingestion jobs carry a factory ID. Every knowledge list,
 
 Factory administrators can review the factory's audit history with `GET /api/v1/audit-logs` (optional filters: `action`, `resource_type`, `since`, `limit`, `offset`). Audit records include actor, action, resource reference, timestamp, and limited metadata; passwords, tokens, uploaded file contents, and maintenance question text are not recorded. Audit records are written in the same database transaction as the action for the instrumented API operations. The endpoint is read-only; retention, export, tamper-evident storage, and audit coverage for every background/system action are not yet implemented.
 
-**Scope warning:** knowledge, equipment, sensors, telemetry readings, anomaly endpoints, and gateway-status visibility are now authenticated and factory-scoped. Existing equipment, gateway, and telemetry rows are assigned to the reserved `legacy-unassigned` factory during migration 0009. MQTT ingestion derives factory ownership from the registered sensor and its equipment. OPC UA gateway status requires `OPCUA_FACTORY_ID`, which must be the UUID of the owning factory. Public self-registration is for development; production onboarding should be restricted or invitation-based. Refresh tokens, password reset, rate limiting, account lockout, device-to-factory provisioning, and audit trails are not yet implemented.
+**Scope warning:** knowledge, equipment, sensors, telemetry readings, anomaly endpoints, and gateway-status visibility are authenticated and factory-scoped. MQTT ingestion now requires an active device registration bound to the sensor and its equipment. Existing equipment, gateway, and telemetry rows are assigned to the reserved `legacy-unassigned` factory during migration 0009. OPC UA gateway status requires `OPCUA_FACTORY_ID`. Public self-registration is for development; production onboarding should be restricted or invitation-based. Refresh tokens, password reset, rate limiting, broker-password automation, device certificate identity, and full security review remain outstanding.
 
 ## M4 architecture and limitations
 
@@ -439,7 +475,7 @@ Answer + source citations
 ```
 
 - PostgreSQL stores embeddings as `vector(1536)` and retrieves the nearest chunks with pgvector cosine distance using an HNSW index. SQLite remains supported for isolated unit tests and uses JSON plus an in-process cosine fallback. Embeddings are requested in batches of 64. The configured default model `text-embedding-3-small` produces 1,536-dimensional vectors; changing to a model with a different dimension requires a planned schema migration.
-- Background ingestion uses a durable PostgreSQL job queue and a separate Compose worker. Uploaded bytes are stored in the job row until successful ingestion, then cleared. Scanned-page OCR is available through Tesseract/PDFium with configurable page and DPI limits. Document versioning is implemented. JWT authentication and factory isolation now protect the knowledge, equipment, telemetry, anomaly, and gateway-status APIs. Device provisioning and audit logs remain planned.
+- Background ingestion uses a durable PostgreSQL job queue and a separate Compose worker. Uploaded bytes are stored in the job row until successful ingestion, then cleared. Scanned-page OCR is available through Tesseract/PDFium with configurable page and DPI limits. Document versioning is implemented. JWT authentication and factory isolation protect the knowledge, equipment, telemetry, anomaly, and gateway-status APIs. MQTT telemetry requires an active factory-scoped device credential; broker password-file updates remain an operator-managed deployment step.
 - Uploaded documents must be reviewed for accuracy and approved for use. Do not upload confidential plant data to an external AI provider unless the organization has approved that data-processing arrangement.
 - RAG citations show which excerpts were retrieved; they do not prove that a maintenance recommendation is correct or safe. Follow manufacturer procedures and plant safety rules, and require qualified human review.
 - If the API key is missing, ingestion and question answering return a configuration error; the rest of PlantPulse continues to work.
@@ -481,7 +517,7 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 
 ## Current limitations
 
-- Factory-scoped API access is implemented for knowledge, equipment, sensors, telemetry, anomalies, and gateway status. Device provisioning, audit logs, rate limiting, and full production security review are still outstanding.
+- Factory-scoped API access is implemented for knowledge, equipment, sensors, telemetry, anomalies, gateway status, and MQTT device registrations. Broker password automation, device certificates, audit retention/export, rate limiting, and full production security review are still outstanding.
 - The default development broker allows anonymous access on unencrypted port 1883. Never use it on a production factory network.
 - Secure Compose is a deployment template; certificate issuance, secret provisioning, firewall configuration, and security review remain deployment responsibilities.
 - Edge buffering is at-least-once delivery. The stable event ID and database uniqueness constraint make duplicate delivery safe; it is not an end-to-end exactly-once guarantee.
@@ -505,7 +541,7 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M4.4 — JWT authentication, factory-scoped knowledge documents/jobs/RAG, and knowledge-role checks
 - [x] M4.5.1 — factory-scoped equipment, sensors, telemetry, anomaly APIs, and gateway status; MQTT resolves factory ownership from equipment and OPC UA requires a configured factory UUID
 - [x] M4.5.2 — transactional factory-scoped audit trail for factory registration, user creation, equipment/sensor creation, CSV telemetry uploads, knowledge document operations, and anomaly actions
-- [ ] M4.5.3 — device provisioning, audit retention/export, and cross-factory security review
+- [x] M4.5.3 — factory-admin device provisioning, one-time secrets, rotation/revocation, MQTT ingestion enforcement, last-seen tracking, and edge publisher username support\n- [ ] M4.5.4 — broker password automation, device certificate identity, audit retention/export, and cross-factory security review
 - [ ] M5 — Work orders, analytics, and cloud + factory deployment
 
 ## Safety
