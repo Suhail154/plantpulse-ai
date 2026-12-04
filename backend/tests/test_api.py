@@ -156,3 +156,36 @@ def test_equipment_endpoints_require_authentication(client):
     assert client.post("/api/v1/equipment", json={
         "equipment_code": "UNAUTH-MTR", "name": "Unauth", "equipment_type": "electric_motor"
     }).status_code == 401
+
+
+def test_telemetry_event_ids_are_scoped_to_factory(client):
+    equipment_id = create_motor_and_sensor(client)
+    shared_event = "same-event-id-in-two-factories"
+    first_csv = "event_id,sensor_code,timestamp,value,unit\n" + f"{shared_event},TEST-MTR-TEMP,2026-12-04T09:00:00Z,61.5,degC\n"
+    first = client.post("/api/v1/telemetry/upload-csv", files={"file": ("first.csv", io.BytesIO(first_csv.encode()), "text/csv")})
+    assert first.status_code == 200
+    assert first.json()["accepted"] == 1
+    other = TestClient(app)
+    registered = other.post("/api/v1/auth/register", json={
+        "factory_name": "Telemetry Other Factory",
+        "full_name": "Telemetry Other Admin",
+        "email": "telemetry-other@test.example",
+        "password": "Strong-Telemetry-Password-123!",
+    })
+    assert registered.status_code == 201
+    other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
+    other_equipment = other.post("/api/v1/equipment", json={
+        "equipment_code": "OTHER-MTR-01", "name": "Other motor", "equipment_type": "electric_motor"
+    })
+    assert other_equipment.status_code == 201
+    other_sensor = other.post(
+        "/api/v1/equipment/" + other_equipment.json()["id"] + "/sensors",
+        json={"sensor_code": "OTHER-MTR-TEMP", "measurement_type": "temperature", "unit": "degC"},
+    )
+    assert other_sensor.status_code == 201
+    second_csv = "event_id,sensor_code,timestamp,value,unit\n" + f"{shared_event},OTHER-MTR-TEMP,2026-12-04T09:00:00Z,62.5,degC\n"
+    second = other.post("/api/v1/telemetry/upload-csv", files={"file": ("second.csv", io.BytesIO(second_csv.encode()), "text/csv")})
+    assert second.status_code == 200
+    assert second.json()["accepted"] == 1
+    assert other.get("/api/v1/equipment/" + equipment_id + "/readings").status_code == 404
+    other.close()
