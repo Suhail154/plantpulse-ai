@@ -55,3 +55,28 @@ def test_spool_capacity_fails_without_discarding_events(tmp_path):
     with pytest.raises(RuntimeError, match="spool reached"):
         spool.enqueue("plantpulse/v1/MTR-001-TEMP/telemetry", payload)
     assert spool.count() == 0
+
+
+
+def test_edge_signing_is_verifiable_and_detects_payload_tampering():
+    import base64
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from edge.publish_sample import sign_telemetry
+    from app.mqtt_worker import canonical_telemetry_bytes, verify_device_signature
+
+    private_key = Ed25519PrivateKey.generate()
+    private_pem = private_key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode("ascii")
+    public_pem = private_key.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    ).decode("ascii")
+    payload = {"event_id": "signed-edge-001", "timestamp": "2026-12-04T10:00:00Z", "value": 25.4, "unit": "degC"}
+    signed = sign_telemetry("MTR-001-TEMP", payload, private_pem)
+    verify_device_signature("MTR-001-TEMP", signed, public_pem)
+    with pytest.raises(ValueError, match="invalid device signature"):
+        verify_device_signature("MTR-001-TEMP", {**signed, "value": 26.4}, public_pem)
