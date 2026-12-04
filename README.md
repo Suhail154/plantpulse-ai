@@ -605,3 +605,14 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 ## Safety
 
 PlantPulse AI is decision support, not a safety instrument. Maintenance recommendations require qualified human review. No automatic machine shutdown or control commands are sent.
+
+
+## M5.3 in-app maintenance notifications
+
+PlantPulse now creates factory-scoped in-app notifications when a work order is assigned and when its status changes. Notifications are delivered to the assigned technician and, for status changes, the work-order creator. The inbox is private to the authenticated recipient.
+
+- `GET /api/v1/notifications` — list recent notifications and unread count; optional `unread_only`, `limit`, and `offset`.
+- `POST /api/v1/notifications/{notification_id}/read` — mark one notification as read.
+- `POST /api/v1/notifications/read-all` — mark all of the caller's notifications as read.
+
+Notifications are persisted in PostgreSQL and committed in the same transaction as the work-order change. They are in-app records only: email, SMS, push delivery, scheduled overdue scanning, configurable escalation policies, and retry/dead-letter delivery are not yet implemented. An external scheduler and delivery provider must be added before treating these as operational alerts.
