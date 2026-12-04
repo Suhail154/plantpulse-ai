@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.routers.equipment import router as equipment_router
 from app.routers.telemetry import router as telemetry_router
+from app.routers.gateways import router as gateways_router
 
 app = FastAPI(title=settings.app_name, version="0.3.0")
 app.add_middleware(
@@ -19,3 +20,4 @@ def health():
 
 app.include_router(equipment_router, prefix=settings.api_v1_prefix)
 app.include_router(telemetry_router, prefix=settings.api_v1_prefix)
+app.include_router(gateways_router, prefix=settings.api_v1_prefix)
