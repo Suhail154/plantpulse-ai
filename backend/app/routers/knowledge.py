@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.models import KnowledgeChunk, KnowledgeDocument, KnowledgeIngestionJob
+from app.models import KnowledgeChunk, KnowledgeDocument, KnowledgeIngestionJob, User
+from app.routers.auth import get_current_user, require_knowledge_editor
 from app.rag_service import (
     answer_with_sources,
     content_hash,
@@ -24,6 +25,7 @@ async def upload_knowledge_document(
     title: str | None = Form(default=None),
     equipment_type: str | None = Form(default=None),
     equipment_code: str | None = Form(default=None),
+    user: User = Depends(require_knowledge_editor),
     db: Session = Depends(get_db),
 ):
     max_bytes = settings.rag_max_upload_mb * 1024 * 1024
@@ -37,7 +39,7 @@ async def upload_knowledge_document(
         raise HTTPException(status_code=415, detail="Only PDF, TXT, and Markdown documents are supported.")
 
     digest = content_hash(raw)
-    existing = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.content_sha256 == digest))
+    existing = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.content_sha256 == digest, KnowledgeDocument.factory_id == user.factory_id))
     if existing:
         return {
             "job_id": None,
@@ -48,7 +50,7 @@ async def upload_knowledge_document(
 
     existing_job = db.scalar(
         select(KnowledgeIngestionJob)
-        .where(KnowledgeIngestionJob.content_sha256 == digest)
+        .where(KnowledgeIngestionJob.content_sha256 == digest, KnowledgeIngestionJob.factory_id == user.factory_id)
         .order_by(KnowledgeIngestionJob.created_at.desc())
     )
     if existing_job and existing_job.status in {"queued", "processing", "succeeded"}:
@@ -68,6 +70,7 @@ async def upload_knowledge_document(
         job = existing_job
     else:
         job = KnowledgeIngestionJob(
+            factory_id=user.factory_id,
             filename=filename[:255],
             title=(title or filename)[:240],
             content_type=file.content_type or "application/octet-stream",
@@ -84,8 +87,8 @@ async def upload_knowledge_document(
 
 
 @router.get("/ingestion-jobs/{job_id}")
-def get_ingestion_job(job_id: uuid.UUID, db: Session = Depends(get_db)):
-    job = db.get(KnowledgeIngestionJob, job_id)
+def get_ingestion_job(job_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    job = db.scalar(select(KnowledgeIngestionJob).where(KnowledgeIngestionJob.id == job_id, KnowledgeIngestionJob.factory_id == user.factory_id))
     if job is None:
         raise HTTPException(status_code=404, detail="Ingestion job not found.")
     return {
@@ -100,8 +103,8 @@ def get_ingestion_job(job_id: uuid.UUID, db: Session = Depends(get_db)):
 
 
 @router.get("/documents")
-def list_knowledge_documents(db: Session = Depends(get_db)):
-    documents = db.scalars(select(KnowledgeDocument).where(KnowledgeDocument.is_current.is_(True)).order_by(KnowledgeDocument.uploaded_at.desc())).all()
+def list_knowledge_documents(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    documents = db.scalars(select(KnowledgeDocument).where(KnowledgeDocument.is_current.is_(True), KnowledgeDocument.factory_id == user.factory_id)).order_by(KnowledgeDocument.uploaded_at.desc())).all()
     return [
         {
             "id": str(item.id),
@@ -123,13 +126,13 @@ def list_knowledge_documents(db: Session = Depends(get_db)):
 
 
 @router.get("/documents/{document_id}/versions")
-def list_document_versions(document_id: uuid.UUID, db: Session = Depends(get_db)):
-    document = db.get(KnowledgeDocument, document_id)
+def list_document_versions(document_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    document = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.id == document_id, KnowledgeDocument.factory_id == user.factory_id))
     if document is None:
         raise HTTPException(status_code=404, detail="Knowledge document not found.")
     versions = db.scalars(
         select(KnowledgeDocument)
-        .where(KnowledgeDocument.document_series_id == document.document_series_id)
+        .where(KnowledgeDocument.document_series_id == document.document_series_id, KnowledgeDocument.factory_id == user.factory_id)
         .order_by(KnowledgeDocument.version_number.desc())
     ).all()
     return [
@@ -151,11 +154,12 @@ async def upload_document_version(
     document_id: uuid.UUID,
     file: UploadFile = File(...),
     title: str | None = Form(default=None),
+    user: User = Depends(require_knowledge_editor),
     db: Session = Depends(get_db),
 ):
     current = db.scalar(
         select(KnowledgeDocument)
-        .where(KnowledgeDocument.id == document_id)
+        .where(KnowledgeDocument.id == document_id, KnowledgeDocument.factory_id == user.factory_id)
         .with_for_update()
     )
     if current is None:
@@ -172,12 +176,13 @@ async def upload_document_version(
     if not filename.lower().endswith((".pdf", ".txt", ".md")):
         raise HTTPException(status_code=415, detail="Only PDF, TXT, and Markdown documents are supported.")
     digest = content_hash(raw)
-    duplicate = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.content_sha256 == digest))
+    duplicate = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.content_sha256 == digest, KnowledgeDocument.factory_id == user.factory_id))
     if duplicate is not None:
         return {"job_id": None, "document_id": str(duplicate.id), "status": "succeeded", "duplicate": True}
     pending = db.scalar(
         select(KnowledgeIngestionJob).where(
             KnowledgeIngestionJob.content_sha256 == digest,
+            KnowledgeIngestionJob.factory_id == user.factory_id,
             KnowledgeIngestionJob.status.in_(["queued", "processing"]),
         )
     )
@@ -189,6 +194,7 @@ async def upload_document_version(
             "duplicate": True,
         }
     job = KnowledgeIngestionJob(
+        factory_id=user.factory_id,
         filename=filename[:255],
         title=(title or current.title)[:240],
         content_type=file.content_type or current.content_type,
@@ -206,8 +212,8 @@ async def upload_document_version(
 
 
 @router.delete("/documents/{document_id}", status_code=204)
-def delete_knowledge_document(document_id: uuid.UUID, db: Session = Depends(get_db)):
-    document = db.get(KnowledgeDocument, document_id)
+def delete_knowledge_document(document_id: uuid.UUID, user: User = Depends(require_knowledge_editor), db: Session = Depends(get_db)):
+    document = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.id == document_id, KnowledgeDocument.factory_id == user.factory_id))
     if document is None:
         raise HTTPException(status_code=404, detail="Knowledge document not found.")
     db.delete(document)
@@ -220,6 +226,7 @@ def ask_maintenance_question(
     question: str = Form(..., min_length=5, max_length=2000),
     equipment_type: str | None = Form(default=None),
     equipment_code: str | None = Form(default=None),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     query = question.strip()
@@ -234,7 +241,7 @@ def ask_maintenance_question(
 
     statement = select(KnowledgeChunk, KnowledgeDocument).join(
         KnowledgeDocument, KnowledgeChunk.document_id == KnowledgeDocument.id
-    ).where(KnowledgeDocument.is_current.is_(True))
+    ).where(KnowledgeDocument.is_current.is_(True), KnowledgeDocument.factory_id == user.factory_id)
     if equipment_code:
         statement = statement.where(
             (KnowledgeDocument.equipment_code == equipment_code)
