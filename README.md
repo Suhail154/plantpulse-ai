@@ -774,3 +774,16 @@ npm run dev
 ```
 
 The frontend currently uses the development Vite server in Docker Compose. The activity chart is explicitly sample UI data; the headline metrics and tables are loaded from the API. Production deployment still needs a production frontend build/hosting configuration, TLS, configured CORS origins, and end-to-end browser testing. The dashboard does not imply live telemetry unless a real gateway/device is connected.
+
+
+### M6.1 — Equipment intelligence, anomaly review and preventive maintenance UI
+
+The React workspace now also includes:
+- Equipment detail view with registered sensor definitions and the latest 500 stored telemetry readings.
+- Sensor creation from an equipment detail page.
+- CSV telemetry upload with accepted, duplicate and rejected row counts.
+- Per-equipment rolling-baseline anomaly analysis, alert list and acknowledgement.
+- Preventive maintenance plan listing, calendar-based plan creation, and activate/pause controls.
+- All displayed telemetry and anomaly records are fetched from the factory-scoped API. Empty states explicitly prompt the user to connect a gateway or upload data.
+
+The equipment telemetry chart currently plots the returned readings together as a simple value trend. For equipment with multiple sensors or different units, use sensor-specific chart selection before comparing values; do not interpret mixed units on one scale. The anomaly UI is a review surface only and does not diagnose failures or control machinery.
