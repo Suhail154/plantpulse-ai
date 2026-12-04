@@ -1099,3 +1099,10 @@ PDF ingestion preserves original page numbers and now also attempts OCR on pages
 ### Per-page document extraction diagnostics (M7.16)
 
 Each successfully ingested knowledge document stores a small extraction report. The Knowledge Base displays counts of text-extracted, OCR-extracted, and empty PDF pages; expanding the report shows each page's method, extracted character count, and whether OCR was attempted. Reports are factory-scoped with the document record and are returned by the normal authenticated document-list API. This helps identify scan-heavy or empty pages before asking maintenance questions. It is not an OCR confidence score and does not validate extracted values; compare important limits, tables, diagrams, and procedures with the original approved manual. Existing documents ingested before this migration may have no report until re-uploaded as a revision.
+
+
+### Knowledge document approval lifecycle (M7.18)
+
+Newly ingested manuals start as `pending_review`. A factory administrator can approve a current version or archive it, optionally recording a review note. The reviewer identity and review timestamp are retained for auditability. When a new revision is successfully ingested, the previous version becomes `superseded` and the new version starts `pending_review`; approval does not automatically carry forward to a changed file. Archived and superseded versions cannot be reactivated through the review endpoint.
+
+The Knowledge Base shows each document's lifecycle state and gives factory administrators Approve and Archive controls. Maintenance engineers can upload and manage documents but cannot approve them. RAG retrieval prefers approved manuals when relevance scores compete and returns the document status in citations. If any cited source is not approved, the answer includes a visible review notice. Pending material is still retrievable to support initial review; it must not be treated as an approved procedure. This workflow records an internal review decision and does not independently verify OEM authenticity, revision currency, or technical correctness.
