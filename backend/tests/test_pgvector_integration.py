@@ -41,6 +41,16 @@ def test_postgres_pgvector_cosine_search_and_hnsw_index():
             ).scalar_one()
             assert distance == pytest.approx(0.0, abs=1e-6)
 
+            legacy_chunk = session.query(KnowledgeChunk).join(KnowledgeDocument).filter(
+                KnowledgeDocument.title == "legacy-pgvector-migration-fixture"
+            ).one()
+            legacy_distance = session.execute(
+                select(KnowledgeChunk.embedding.cosine_distance(vector)).where(
+                    KnowledgeChunk.id == legacy_chunk.id
+                )
+            ).scalar_one()
+            assert legacy_distance == pytest.approx(0.0, abs=1e-6)
+
             indexes = session.execute(
                 text(
                     "SELECT indexdef FROM pg_indexes "
