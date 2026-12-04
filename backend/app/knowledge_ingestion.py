@@ -11,6 +11,7 @@ from app.config import settings
 from app.database import SessionLocal
 from app.models import KnowledgeChunk, KnowledgeDocument, KnowledgeIngestionJob
 from app.rag_service import create_embeddings, extract_text, split_into_chunks
+from app.document_storage import store_document
 
 logger = logging.getLogger("plantpulse.knowledge_ingestion")
 
@@ -55,6 +56,7 @@ def process_next_job(db: Session) -> bool:
         if len(vectors) != len(chunks):
             raise RuntimeError("Embedding provider returned an incomplete result.")
 
+        stored_path = store_document(job.factory_id, job.content_sha256, job.filename, job.raw_content)
         document = db.scalar(
             select(KnowledgeDocument).where(KnowledgeDocument.content_sha256 == job.content_sha256, KnowledgeDocument.factory_id == job.factory_id)
         )
@@ -77,6 +79,7 @@ def process_next_job(db: Session) -> bool:
                 filename=job.filename,
                 content_sha256=job.content_sha256,
                 content_type=job.content_type,
+                storage_path=stored_path,
                 equipment_type=job.equipment_type,
                 equipment_code=job.equipment_code,
                 document_series_id=previous.document_series_id if previous else uuid.uuid4(),
@@ -95,6 +98,8 @@ def process_next_job(db: Session) -> bool:
                 ))
             db.flush()
 
+        if document.storage_path is None:
+            document.storage_path = stored_path
         job.document_id = document.id
         job.status = "succeeded"
         job.raw_content = None
