@@ -33,19 +33,19 @@ locals {
       ]
     }
     "preventive-maintenance-worker" = {
-      command = ["python", "-m", "app.preventive_worker"]
+      command     = ["python", "-m", "app.preventive_worker"]
       environment = [{ name = "APP_ENV", value = "production" }]
-      secrets = []
+      secrets     = []
     }
     "overdue-work-order-worker" = {
-      command = ["python", "-m", "app.overdue_worker"]
+      command     = ["python", "-m", "app.overdue_worker"]
       environment = [{ name = "APP_ENV", value = "production" }]
-      secrets = []
+      secrets     = []
     }
     "sla-worker" = {
-      command = ["python", "-m", "app.sla_worker"]
+      command     = ["python", "-m", "app.sla_worker"]
       environment = [{ name = "APP_ENV", value = "production" }]
-      secrets = []
+      secrets     = []
     }
     "email-delivery-worker" = {
       command = ["python", "-m", "app.email_worker"]
