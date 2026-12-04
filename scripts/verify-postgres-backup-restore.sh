@@ -49,9 +49,11 @@ VALUES (1, 'synthetic-backup-check', '[0.1,0.2,0.3]');
 SQL
 
 echo "Creating custom-format backup ..."
-docker exec "$CONTAINER" pg_dump -U "$USER" -d "$DB" -Fc > "$DUMP"
+docker exec "$CONTAINER" pg_dump -U "$USER" -d "$DB" -Fc -f /tmp/plantpulse-restore-check.dump
+docker cp "$CONTAINER:/tmp/plantpulse-restore-check.dump" "$DUMP"
 test -s "$DUMP"
-pg_restore --list "$DUMP" >/dev/null
+pg_restore --list "$DUMP" | grep -q "TABLE public restore_probe"
+docker cp "$DUMP" "$CONTAINER:/tmp/plantpulse-restore-check.dump"
 
 echo "Dropping and recreating the disposable database ..."
 docker exec "$CONTAINER" psql -v ON_ERROR_STOP=1 -U "$USER" -d postgres \
@@ -59,7 +61,7 @@ docker exec "$CONTAINER" psql -v ON_ERROR_STOP=1 -U "$USER" -d postgres \
   -c "CREATE DATABASE $DB OWNER $USER;"
 
 echo "Restoring backup into the disposable database ..."
-docker exec -i "$CONTAINER" pg_restore --exit-on-error --no-owner -U "$USER" -d "$DB" < "$DUMP"
+docker exec "$CONTAINER" pg_restore --exit-on-error --verbose --no-owner -U "$USER" -d "$DB" /tmp/plantpulse-restore-check.dump
 
 COUNT="$(docker exec "$CONTAINER" psql -At -U "$USER" -d "$DB" -c "SELECT count(*) FROM restore_probe WHERE id=1 AND label='synthetic-backup-check' AND embedding::text='[0.1,0.2,0.3]';")"
 [[ "$COUNT" == "1" ]] || { echo "Restored data verification failed (expected 1 row, got $COUNT)." >&2; exit 1; }
