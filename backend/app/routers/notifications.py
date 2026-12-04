@@ -1,14 +1,17 @@
+import asyncio
 import uuid
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+import jwt
+from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from app.database import get_db
-from app.models import EmailOutbox, Notification, User, UserNotificationPreference
+from app.config import settings
+from app.database import SessionLocal, get_db
+from app.models import EmailOutbox, Factory, Notification, User, UserNotificationPreference
 from app.routers.auth import get_current_user
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -169,3 +172,89 @@ def list_email_deliveries(limit: int = Query(default=50, ge=1, le=200),
         "status": row.status, "attempts": row.attempts, "next_attempt_at": row.next_attempt_at,
         "sent_at": row.sent_at, "last_error": row.last_error, "created_at": row.created_at,
     } for row in rows]}
+
+
+
+@router.websocket("/stream")
+async def notification_stream(websocket: WebSocket):
+    """Authenticated, factory- and recipient-scoped notification stream.
+
+    The client sends its bearer token in the first WebSocket message rather
+    than in the URL, avoiding token leakage through URL/access logs.
+    """
+    await websocket.accept()
+    try:
+        auth_message = await asyncio.wait_for(websocket.receive_json(), timeout=10)
+        token = auth_message.get("access_token") if isinstance(auth_message, dict) else None
+        if not isinstance(token, str) or not token:
+            await websocket.close(code=4401, reason="Authentication required")
+            return
+        try:
+            claims = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+            user_id = uuid.UUID(claims["sub"])
+            factory_id = uuid.UUID(claims["factory_id"])
+        except (jwt.PyJWTError, KeyError, ValueError, TypeError):
+            await websocket.close(code=4401, reason="Invalid or expired token")
+            return
+
+        db = SessionLocal()
+        try:
+            user = db.get(User, user_id)
+            factory = db.get(Factory, factory_id)
+            if not user or not user.is_active or user.factory_id != factory_id or not factory or not factory.is_active:
+                await websocket.close(code=4401, reason="Account is inactive")
+                return
+        finally:
+            db.close()
+
+        cursor_value = auth_message.get("since")
+        if cursor_value:
+            try:
+                cursor = datetime.fromisoformat(str(cursor_value).replace("Z", "+00:00"))
+                if cursor.tzinfo is None:
+                    raise ValueError("Timezone required")
+                cursor = cursor.astimezone(timezone.utc)
+            except ValueError:
+                await websocket.close(code=4400, reason="Invalid event cursor")
+                return
+        else:
+            cursor = datetime.now(timezone.utc) - timedelta(seconds=30)
+        cursor_id = uuid.UUID(int=0)
+        await websocket.send_json({"type": "ready", "server_time": datetime.now(timezone.utc).isoformat()})
+        last_heartbeat = datetime.now(timezone.utc)
+
+        while True:
+            db = SessionLocal()
+            try:
+                active_user = db.get(User, user_id)
+                active_factory = db.get(Factory, factory_id)
+                if not active_user or not active_user.is_active or active_user.factory_id != factory_id or not active_factory or not active_factory.is_active:
+                    await websocket.close(code=4401, reason="Account access revoked")
+                    return
+                statement = select(Notification).where(
+                    Notification.factory_id == factory_id,
+                    Notification.recipient_user_id == user_id,
+                    or_(
+                        Notification.created_at > cursor,
+                        and_(Notification.created_at == cursor, Notification.id > cursor_id),
+                    ),
+                ).order_by(Notification.created_at, Notification.id).limit(100)
+                rows = db.scalars(statement).all()
+                payloads = [_serialize(row) for row in rows]
+            finally:
+                db.close()
+
+            for payload in payloads:
+                await websocket.send_json({"type": "notification", "data": payload})
+                cursor = payload["created_at"]
+                cursor_id = uuid.UUID(payload["id"])
+
+            now = datetime.now(timezone.utc)
+            if (now - last_heartbeat).total_seconds() >= 20:
+                await websocket.send_json({"type": "heartbeat", "server_time": now.isoformat()})
+                last_heartbeat = now
+            await asyncio.sleep(2)
+    except WebSocketDisconnect:
+        return
+    except asyncio.TimeoutError:
+        await websocket.close(code=4408, reason="Authentication timeout")
