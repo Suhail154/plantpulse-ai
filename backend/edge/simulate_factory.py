@@ -7,6 +7,7 @@ import argparse
 import json
 import logging
 import math
+import os
 import random
 import ssl
 import time
@@ -81,8 +82,8 @@ def simulated_value(sensor: dict, scenario: str, elapsed_seconds: float, rng) ->
 
 def main():
     parser = argparse.ArgumentParser(description="Publish synthetic PlantPulse motor/pump telemetry.")
-    parser.add_argument("--config", default="simulator_config.json")
-    parser.add_argument("--host", default="localhost")
+    parser.add_argument("--config", default=os.getenv("PLANTPULSE_SIMULATOR_CONFIG", "simulator_config.json"))
+    parser.add_argument("--host", default=os.getenv("PLANTPULSE_MQTT_HOST", "localhost"))
     parser.add_argument("--port", type=int, default=1883)
     parser.add_argument("--ca-cert", default=None, help="CA certificate for a TLS broker")
     parser.add_argument("--scenario", choices=sorted(SCENARIOS), default="normal")
