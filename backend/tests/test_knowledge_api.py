@@ -1,4 +1,5 @@
 import io
+import uuid
 
 import pytest
 from fastapi.testclient import TestClient
@@ -222,7 +223,7 @@ def test_worker_recovers_stale_processing_job(client, monkeypatch):
     db_generator = app.dependency_overrides[get_db]()
     db = next(db_generator)
     try:
-        job = db.get(KnowledgeIngestionJob, job_id)
+        job = db.get(KnowledgeIngestionJob, uuid.UUID(job_id))
         job.status = "processing"
         job.started_at = datetime.now(timezone.utc) - timedelta(minutes=16)
         db.commit()
