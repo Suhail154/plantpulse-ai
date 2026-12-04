@@ -600,7 +600,9 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [ ] M4.5.6 — broker password automation, audit archival/retention, tamper-evident logs, and cross-factory security review
 - [x] M5.1 — factory-scoped maintenance work orders, assignment, role-aware status transitions, and audit events
 - [x] M5.2 — explicit factory-scoped downtime events, MTTR/limited MTBF analytics, equipment summaries, and anomaly-pattern APIs
-- [ ] M5.3 — notification/escalation, parts and labor capture, and cloud + factory deployment
+- [x] M5.3.1 — recipient-private in-app notifications for work-order assignment and status changes
+- [x] M5.3.2 — scheduled overdue-work-order notifications with database-enforced idempotency
+- [ ] M5.4 — parts/labor capture, SLA tiers, external delivery, and cloud + factory deployment
 
 ## Safety
 
@@ -615,4 +617,9 @@ PlantPulse now creates factory-scoped in-app notifications when a work order is 
 - `POST /api/v1/notifications/{notification_id}/read` — mark one notification as read.
 - `POST /api/v1/notifications/read-all` — mark all of the caller's notifications as read.
 
-Notifications are persisted in PostgreSQL and committed in the same transaction as the work-order change. They are in-app records only: email, SMS, push delivery, scheduled overdue scanning, configurable escalation policies, and retry/dead-letter delivery are not yet implemented. An external scheduler and delivery provider must be added before treating these as operational alerts.
+Notifications are persisted in PostgreSQL and committed in the same transaction as the work-order change. The `overdue-work-order-worker` Compose service checks due work orders every 60 seconds by default (`OVERDUE_WORKER_POLL_SECONDS`), notifying the active creator and current assignee once per work order/recipient. Completed and cancelled work orders are excluded. A partial unique index prevents repeat overdue alerts across polling cycles and worker restarts. This is an in-app escalation only; email/SMS/push delivery, configurable SLA tiers, quiet hours, and delivery-provider retries are not implemented.
+
+
+### Overdue notification worker
+
+Start it with the normal Compose stack: `docker compose up -d --build`. It shares the API database and starts after the database and API health checks. To change its poll interval, set `OVERDUE_WORKER_POLL_SECONDS` in `.env` (minimum effective interval: 5 seconds). Notifications are informational and do not change work-order status or machine operation.
