@@ -845,6 +845,11 @@ def test_rag_flags_conflicting_values_across_approved_manuals(client, monkeypatc
     assert set(document_ids).issubset(cited_ids)
     assert "Potential source discrepancy detected" in body["answer"]
     assert "do not choose, combine, or average" in body["answer"].lower()
+    assert body["evidence_summary"]["source_count"] == 2
+    assert body["evidence_summary"]["citation_count"] >= 2
+    assert body["evidence_summary"]["potential_discrepancy_count"] >= 1
+    assert body["evidence_summary"]["contains_unapproved_source"] is False
+    assert len(body["potential_discrepancies"]) >= 1
 
 def test_review_mode_retrieval_is_restricted_to_maintenance_roles(client, monkeypatch):
     monkeypatch.setattr(
