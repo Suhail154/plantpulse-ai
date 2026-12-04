@@ -101,7 +101,7 @@ def get_ingestion_job(job_id: uuid.UUID, db: Session = Depends(get_db)):
 
 @router.get("/documents")
 def list_knowledge_documents(db: Session = Depends(get_db)):
-    documents = db.scalars(select(KnowledgeDocument).order_by(KnowledgeDocument.uploaded_at.desc())).all()
+    documents = db.scalars(select(KnowledgeDocument).where(KnowledgeDocument.is_current.is_(True)).order_by(KnowledgeDocument.uploaded_at.desc())).all()
     return [
         {
             "id": str(item.id),
@@ -110,12 +110,99 @@ def list_knowledge_documents(db: Session = Depends(get_db)):
             "equipment_type": item.equipment_type,
             "equipment_code": item.equipment_code,
             "uploaded_at": item.uploaded_at,
+            "document_series_id": str(item.document_series_id),
+            "version_number": item.version_number,
+            "is_current": item.is_current,
             "chunks_created": db.scalar(
                 select(func.count(KnowledgeChunk.id)).where(KnowledgeChunk.document_id == item.id)
             ),
         }
         for item in documents
     ]
+
+
+
+@router.get("/documents/{document_id}/versions")
+def list_document_versions(document_id: uuid.UUID, db: Session = Depends(get_db)):
+    document = db.get(KnowledgeDocument, document_id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="Knowledge document not found.")
+    versions = db.scalars(
+        select(KnowledgeDocument)
+        .where(KnowledgeDocument.document_series_id == document.document_series_id)
+        .order_by(KnowledgeDocument.version_number.desc())
+    ).all()
+    return [
+        {
+            "id": str(item.id),
+            "title": item.title,
+            "filename": item.filename,
+            "version_number": item.version_number,
+            "is_current": item.is_current,
+            "content_sha256": item.content_sha256,
+            "uploaded_at": item.uploaded_at,
+        }
+        for item in versions
+    ]
+
+
+@router.post("/documents/{document_id}/versions", status_code=202)
+async def upload_document_version(
+    document_id: uuid.UUID,
+    file: UploadFile = File(...),
+    title: str | None = Form(default=None),
+    db: Session = Depends(get_db),
+):
+    current = db.scalar(
+        select(KnowledgeDocument)
+        .where(KnowledgeDocument.id == document_id)
+        .with_for_update()
+    )
+    if current is None:
+        raise HTTPException(status_code=404, detail="Knowledge document not found.")
+    if not current.is_current:
+        raise HTTPException(status_code=409, detail="Upload a revision against the current document version.")
+    max_bytes = settings.rag_max_upload_mb * 1024 * 1024
+    raw = await file.read(max_bytes + 1)
+    if not raw:
+        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+    if len(raw) > max_bytes:
+        raise HTTPException(status_code=413, detail=f"File exceeds {settings.rag_max_upload_mb} MB.")
+    filename = file.filename or current.filename
+    if not filename.lower().endswith((".pdf", ".txt", ".md")):
+        raise HTTPException(status_code=415, detail="Only PDF, TXT, and Markdown documents are supported.")
+    digest = content_hash(raw)
+    duplicate = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.content_sha256 == digest))
+    if duplicate is not None:
+        return {"job_id": None, "document_id": str(duplicate.id), "status": "succeeded", "duplicate": True}
+    pending = db.scalar(
+        select(KnowledgeIngestionJob).where(
+            KnowledgeIngestionJob.content_sha256 == digest,
+            KnowledgeIngestionJob.status.in_(["queued", "processing"]),
+        )
+    )
+    if pending is not None:
+        return {
+            "job_id": str(pending.id),
+            "document_id": str(pending.document_id) if pending.document_id else None,
+            "status": pending.status,
+            "duplicate": True,
+        }
+    job = KnowledgeIngestionJob(
+        filename=filename[:255],
+        title=(title or current.title)[:240],
+        content_type=file.content_type or current.content_type,
+        content_sha256=digest,
+        equipment_type=current.equipment_type,
+        equipment_code=current.equipment_code,
+        raw_content=raw,
+        status="queued",
+        supersedes_document_id=current.id,
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return {"job_id": str(job.id), "document_id": None, "status": job.status, "duplicate": False}
 
 
 @router.delete("/documents/{document_id}", status_code=204)
@@ -147,7 +234,7 @@ def ask_maintenance_question(
 
     statement = select(KnowledgeChunk, KnowledgeDocument).join(
         KnowledgeDocument, KnowledgeChunk.document_id == KnowledgeDocument.id
-    )
+    ).where(KnowledgeDocument.is_current.is_(True))
     if equipment_code:
         statement = statement.where(
             (KnowledgeDocument.equipment_code == equipment_code)
