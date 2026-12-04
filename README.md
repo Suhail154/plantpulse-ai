@@ -1135,6 +1135,12 @@ The backend regression suite now exercises one complete factory-scoped workflow:
 
 A further API-level regression uploads and approves two manuals scoped to the same motor that state different bearing-temperature values. It checks that both documents are cited and that the local RAG response raises the potential-source-discrepancy warning and tells users not to select, combine, or average the values. This validates the warning path against synthetic fixtures only; it does not determine which value is correct or replace document-owner/manufacturer review.
 
+M7.25 verification: GitHub Actions backend tests and PostgreSQL/pgvector integration passed for the end-to-end manual lifecycle test, review-mode role restriction, and conflicting approved-manual values warning. These checks use synthetic text fixtures and do not validate industrial accuracy.
+
+### Phrase-aware offline retrieval ranking (M7.26)
+
+The local BM25 retriever now gives a modest ranking boost when normalized multi-word query terms occur contiguously in a passage, with a smaller boost when the phrase appears in the manual title or filename. Existing evidence coverage checks and equipment-code/type boosts remain in place. Phrase boosts only change ordering; retrieval scores remain lexical ranking signals, not confidence, correctness, or probabilities. Tests ensure exact phrase evidence ranks ahead of scattered token matches and that phrase boosting cannot bypass the minimum evidence gate.
+
 ### Original manual integrity verification (M7.24)
 
 Before serving an authenticated original-manual download, the API streams the stored file through SHA-256 and compares the result with the hash recorded at ingestion. If the file is missing, the existing not-found response is returned; if its contents no longer match, the API refuses the download with HTTP 409 and writes a factory-scoped `knowledge_document.integrity_check_failed` audit event containing the expected and observed hashes. The check uses bounded 1 MiB reads rather than loading the entire file into memory. This detects accidental or unauthorized changes to the local stored copy; it does not prove that the uploaded source was authentic, protect against a privileged attacker changing both the file and database, or replace encrypted, access-controlled backups and storage permissions.
