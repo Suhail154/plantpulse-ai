@@ -6,7 +6,7 @@ from app.routers.telemetry import router as telemetry_router
 from app.routers.gateways import router as gateways_router
 from app.routers.anomalies import router as anomalies_router
 
-app = FastAPI(title=settings.app_name, version="0.3.0")
+app = FastAPI(title=settings.app_name, version="0.4.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
@@ -17,7 +17,7 @@ app.add_middleware(
 
 @app.get("/health", tags=["system"])
 def health():
-    return {"status": "ok", "service": "plantpulse-api", "version": "0.3.0"}
+    return {"status": "ok", "service": "plantpulse-api", "version": "0.4.0"}
 
 app.include_router(equipment_router, prefix=settings.api_v1_prefix)
 app.include_router(telemetry_router, prefix=settings.api_v1_prefix)
