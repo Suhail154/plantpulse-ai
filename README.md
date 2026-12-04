@@ -922,7 +922,7 @@ The operations frontend now opens an authenticated WebSocket at `/api/v1/notific
 - The server validates the JWT, active user and active factory, then polls the notification table and emits only notifications matching both the authenticated factory and recipient.
 - New events are pushed as `notification` frames. The stream also sends a `ready` frame and periodic `heartbeat` frames.
 - The frontend updates its notification list and unread badge immediately, displays connection state, and reconnects with exponential backoff after a disconnect.
-- If browser notification permission has already been granted, incoming notifications are also shown as native browser notifications. The app does not request permission automatically.
+- The Notifications page includes an explicit **Enable browser alerts** action. After the user grants permission, incoming notifications are also shown as native browser notifications; permission is never requested automatically.
 
 **Run and verify:** start the normal Docker Compose stack and sign in to the frontend. The workspace header shows the notification stream connection state. WebSocket support must be enabled through the reverse proxy/load balancer in production, and the frontend's configured API URL must point to the same API origin with WebSocket upgrade support.
 
