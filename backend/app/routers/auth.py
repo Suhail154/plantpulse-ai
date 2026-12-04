@@ -149,6 +149,29 @@ def me(user: User = Depends(get_current_user)):
     }
 
 
+
+@router.get("/users")
+def list_factory_users(
+    admin: User = Depends(require_factory_admin),
+    db: Session = Depends(get_db),
+):
+    """List active users in the administrator's factory; never expose credential fields."""
+    users = db.scalars(
+        select(User)
+        .where(User.factory_id == admin.factory_id)
+        .order_by(User.full_name, User.email)
+    ).all()
+    return [
+        {
+            "user_id": str(user.id),
+            "full_name": user.full_name,
+            "email": user.email,
+            "role": user.role,
+            "is_active": user.is_active,
+        }
+        for user in users
+    ]
+
 @router.post("/users", status_code=201)
 def create_factory_user(
     payload: UserCreateRequest,
