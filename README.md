@@ -409,6 +409,8 @@ Factory administrators can create maintenance-engineer or technician accounts wi
 
 Knowledge documents and ingestion jobs carry a factory ID. Every knowledge list, revision, delete, job-status, duplicate-check, and RAG retrieval query is scoped to the authenticated factory. Document hashes are unique within a factory, not globally. Migration 0008 places pre-existing unscoped knowledge data into a reserved `legacy-unassigned` factory that new registrations cannot access.
 
+Factory administrators can review the factory's audit history with `GET /api/v1/audit-logs` (optional filters: `action`, `resource_type`, `since`, `limit`, `offset`). Audit records include actor, action, resource reference, timestamp, and limited metadata; passwords, tokens, uploaded file contents, and maintenance question text are not recorded. Audit records are written in the same database transaction as the action for the instrumented API operations. The endpoint is read-only; retention, export, tamper-evident storage, and audit coverage for every background/system action are not yet implemented.
+
 **Scope warning:** knowledge, equipment, sensors, telemetry readings, anomaly endpoints, and gateway-status visibility are now authenticated and factory-scoped. Existing equipment, gateway, and telemetry rows are assigned to the reserved `legacy-unassigned` factory during migration 0009. MQTT ingestion derives factory ownership from the registered sensor and its equipment. OPC UA gateway status requires `OPCUA_FACTORY_ID`, which must be the UUID of the owning factory. Public self-registration is for development; production onboarding should be restricted or invitation-based. Refresh tokens, password reset, rate limiting, account lockout, device-to-factory provisioning, and audit trails are not yet implemented.
 
 ## M4 architecture and limitations
@@ -502,7 +504,8 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M4.3 — durable background ingestion, bounded scanned-PDF OCR, and document version history
 - [x] M4.4 — JWT authentication, factory-scoped knowledge documents/jobs/RAG, and knowledge-role checks
 - [x] M4.5.1 — factory-scoped equipment, sensors, telemetry, anomaly APIs, and gateway status; MQTT resolves factory ownership from equipment and OPC UA requires a configured factory UUID
-- [ ] M4.5.2 — device provisioning, audit trails, and cross-factory security review
+- [x] M4.5.2 — transactional factory-scoped audit trail for factory registration, user creation, equipment/sensor creation, CSV telemetry uploads, knowledge document operations, and anomaly actions
+- [ ] M4.5.3 — device provisioning, audit retention/export, and cross-factory security review
 - [ ] M5 — Work orders, analytics, and cloud + factory deployment
 
 ## Safety
