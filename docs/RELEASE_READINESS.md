@@ -17,6 +17,7 @@ This checklist distinguishes code-level checks from tasks that require an actual
 - [x] Local dependency readiness endpoint checks database and document storage.
 - [x] Non-destructive release configuration preflight script exists.
 - [x] Backend CI runs the local release preflight before the test suite.
+- [x] Docker Compose API health checks use dependency readiness (database and document storage), not only process liveness.
 - [ ] Run the complete latest CI matrix after the final release-candidate commit and record the run URLs.
 - [ ] Run the production Docker Compose configuration validation on the target host.
 
