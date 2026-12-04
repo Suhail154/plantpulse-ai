@@ -11,3 +11,6 @@ secrets/
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
+
+.env.production
+backups/
