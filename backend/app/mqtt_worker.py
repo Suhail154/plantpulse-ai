@@ -1,6 +1,7 @@
 import json
 import logging
 import math
+import ssl
 import time
 from datetime import datetime, timezone
 
@@ -8,7 +9,6 @@ import paho.mqtt.client as mqtt
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import SessionLocal
@@ -84,6 +84,23 @@ def persist_message(topic: str, payload: dict) -> bool:
         return (result.rowcount or 0) == 1
 
 
+def configure_mqtt_security(client: mqtt.Client) -> None:
+    if settings.mqtt_username:
+        client.username_pw_set(settings.mqtt_username, settings.mqtt_password)
+    elif settings.mqtt_password:
+        raise ValueError("MQTT_PASSWORD requires MQTT_USERNAME")
+
+    if settings.mqtt_tls_enabled:
+        if not settings.mqtt_tls_ca_cert:
+            raise ValueError("MQTT_TLS_CA_CERT is required when MQTT_TLS_ENABLED=true")
+        client.tls_set(
+            ca_certs=settings.mqtt_tls_ca_cert,
+            certfile=settings.mqtt_tls_certfile,
+            keyfile=settings.mqtt_tls_keyfile,
+            tls_version=ssl.PROTOCOL_TLS_CLIENT,
+        )
+
+
 def on_connect(client, userdata, flags, reason_code, properties):
     if getattr(reason_code, "is_failure", False):
         logger.error("MQTT connection refused: %s", reason_code)
@@ -110,12 +127,9 @@ def on_message(client, userdata, message):
         client.ack(message.mid, message.qos)
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         logger.warning("Rejected MQTT message topic=%s reason=%s", message.topic, exc)
-        # Invalid messages are acknowledged to avoid an endless poison-message loop.
         client.ack(message.mid, message.qos)
     except Exception:
         logger.exception("Transient telemetry processing failure; disconnecting for redelivery")
-        # With manual acknowledgement enabled, the unacknowledged QoS 1 message
-        # can be redelivered when the persistent client session reconnects.
         client.disconnect()
 
 
@@ -127,6 +141,7 @@ def main():
         clean_session=False,
         manual_ack=True,
     )
+    configure_mqtt_security(client)
     client.on_connect = on_connect
     client.on_message = on_message
     client.reconnect_delay_set(min_delay=1, max_delay=30)
