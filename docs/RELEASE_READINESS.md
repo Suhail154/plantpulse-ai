@@ -48,7 +48,7 @@ Automated dependency audits are an early-warning control, not a substitute for a
 
 - [ ] Independent security review of authentication, authorization, tenant isolation and audit logging.
 - [ ] Decide and implement refresh-token/session revocation and password-reset policies if required by the deployment.
-- [ ] Add and verify API rate limits, login abuse controls and upload throttling at the deployment boundary.
+- [x] Add production reverse-proxy rate limits for login and first-factory registration; Nginx image build validates configuration syntax. Runtime 429 behavior and upload throttling still require target-host verification.
 - [ ] Review CORS, TLS termination, secure headers, cookie/token handling and WebSocket authorization.
 - [ ] Generate unique secrets; store them outside Git in a protected secret manager or host secret store.
 - [ ] Verify role permissions with separate factory-admin, engineer, technician and read-only accounts.
