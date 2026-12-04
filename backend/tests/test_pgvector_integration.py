@@ -44,6 +44,13 @@ def test_postgres_pgvector_cosine_search_and_hnsw_index():
             legacy_chunk = session.query(KnowledgeChunk).join(KnowledgeDocument).filter(
                 KnowledgeDocument.title == "legacy-pgvector-migration-fixture"
             ).one()
+            legacy_document = session.query(KnowledgeDocument).filter_by(
+                title="legacy-pgvector-migration-fixture"
+            ).one()
+            assert legacy_document.document_series_id == legacy_document.id
+            assert legacy_document.version_number == 1
+            assert legacy_document.is_current is True
+
             legacy_distance = session.execute(
                 select(KnowledgeChunk.embedding.cosine_distance(vector)).where(
                     KnowledgeChunk.id == legacy_chunk.id
