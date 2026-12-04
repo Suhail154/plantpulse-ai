@@ -174,7 +174,7 @@ class KnowledgeDocument(Base):
     content_type: Mapped[str] = mapped_column(String(100), nullable=False)
     storage_path: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     extraction_diagnostics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    lifecycle_status: Mapped[str] = mapped_column(String(24), default="pending_review", nullable=False)
+    lifecycle_status: Mapped[str] = mapped_column(String(24), default="pending_review", server_default=text("'pending_review'"), nullable=False)
     reviewed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     review_note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
