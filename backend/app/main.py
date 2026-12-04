@@ -15,6 +15,7 @@ from app.routers.analytics import router as analytics_router
 from app.routers.notifications import router as notifications_router
 from app.routers.parts_labor import router as parts_labor_router
 from app.routers.purchasing import router as purchasing_router
+from app.routers.factory_settings import router as factory_settings_router
 
 if settings.app_env == "production" and (
     len(settings.jwt_secret_key) < 32
@@ -25,7 +26,7 @@ if settings.app_env == "production" and (
 ):
     raise RuntimeError("JWT_SECRET_KEY must be set to a unique secret in production.")
 
-app = FastAPI(title=settings.app_name, version="0.9.0")
+app = FastAPI(title=settings.app_name, version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
@@ -36,7 +37,7 @@ app.add_middleware(
 
 @app.get("/health", tags=["system"])
 def health():
-    return {"status": "ok", "service": "plantpulse-api", "version": "0.9.0"}
+    return {"status": "ok", "service": "plantpulse-api", "version": "1.0.0"}
 
 app.include_router(equipment_router, prefix=settings.api_v1_prefix)
 app.include_router(telemetry_router, prefix=settings.api_v1_prefix)
@@ -52,3 +53,4 @@ app.include_router(analytics_router, prefix=settings.api_v1_prefix)
 app.include_router(notifications_router, prefix=settings.api_v1_prefix)
 app.include_router(parts_labor_router, prefix=settings.api_v1_prefix)
 app.include_router(purchasing_router, prefix=settings.api_v1_prefix)
+app.include_router(factory_settings_router, prefix=settings.api_v1_prefix)
