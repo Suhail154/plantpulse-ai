@@ -52,7 +52,8 @@ echo "Creating custom-format backup ..."
 docker exec "$CONTAINER" pg_dump -U "$USER" -d "$DB" -Fc > "$DUMP"
 test -s "$DUMP"
 docker cp "$DUMP" "$CONTAINER:/tmp/plantpulse-restore-check.dump"
-docker exec "$CONTAINER" pg_restore --list /tmp/plantpulse-restore-check.dump | grep -q "TABLE public restore_probe"
+ARCHIVE_LIST="$(docker exec "$CONTAINER" pg_restore --list /tmp/plantpulse-restore-check.dump)"
+printf "%s\\n" "$ARCHIVE_LIST" | grep -q "TABLE public restore_probe"
 
 echo "Dropping and recreating the disposable database ..."
 docker exec "$CONTAINER" psql -v ON_ERROR_STOP=1 -U "$USER" -d postgres \
