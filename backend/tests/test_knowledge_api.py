@@ -714,6 +714,72 @@ def test_default_rag_uses_approved_only_and_review_mode_excludes_archived(client
 
 
 
+
+def test_factory_admin_can_classify_source_authority_and_audit_change(client, monkeypatch):
+    from app.models import AuditLog
+
+    monkeypatch.setattr(
+        knowledge_ingestion,
+        "create_embeddings",
+        lambda texts: [[1.0, 0.0] for _ in texts],
+    )
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={
+            "file": (
+                "authority-manual.txt",
+                io.BytesIO(b"Motor bearing inspection and maintenance reference procedure."),
+                "text/plain",
+            )
+        },
+    )
+    assert uploaded.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+    document_id = client.get(
+        f"/api/v1/knowledge/ingestion-jobs/{uploaded.json()['job_id']}"
+    ).json()["document_id"]
+
+    classified = client.post(
+        f"/api/v1/knowledge/documents/{document_id}/authority",
+        data={
+            "source_authority": "manufacturer",
+            "note": "Verified document provenance with the equipment owner.",
+        },
+    )
+    assert classified.status_code == 200
+    assert classified.json()["source_authority"] == "manufacturer"
+
+    library = client.get("/api/v1/knowledge/documents")
+    document = next(item for item in library.json() if item["id"] == document_id)
+    assert document["source_authority"] == "manufacturer"
+    assert document["authority_note"] == "Verified document provenance with the equipment owner."
+
+    db_generator = app.dependency_overrides[get_db]()
+    db = next(db_generator)
+    try:
+        event = db.scalar(
+            select(AuditLog).where(
+                AuditLog.resource_id == document_id,
+                AuditLog.action == "knowledge_document.source_authority_updated",
+            )
+        )
+        assert event is not None
+        assert event.details["source_authority"] == "manufacturer"
+    finally:
+        db.close()
+
+    missing_note = client.post(
+        f"/api/v1/knowledge/documents/{document_id}/authority",
+        data={"source_authority": "site_approved"},
+    )
+    assert missing_note.status_code == 422
+
+    invalid = client.post(
+        f"/api/v1/knowledge/documents/{document_id}/authority",
+        data={"source_authority": "automatic_best"},
+    )
+    assert invalid.status_code == 422
+
 def test_rag_flags_conflicting_values_across_approved_manuals(client, monkeypatch):
     monkeypatch.setattr(
         knowledge_ingestion,
