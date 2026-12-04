@@ -1,0 +1,57 @@
+{
+  "description": "Synthetic retrieval fixtures for testing local BM25 ranking. Not OEM instructions or validated maintenance procedures.",
+  "corpus": [
+    {
+      "document_id": "motor_bearing",
+      "content": "Motor bearing inspection: check bearing housing for visible damage, unusual noise, temperature rise, and vibration. Record findings and compare with approved limits."
+    },
+    {
+      "document_id": "motor_lubrication",
+      "content": "Motor lubrication schedule: verify lubricant type, quantity, relubrication interval, and maintenance history against the equipment manufacturer's manual."
+    },
+    {
+      "document_id": "pump_seal",
+      "content": "Pump mechanical seal inspection: look for leakage around the seal, inspect seal flush arrangements, and record observed leakage."
+    },
+    {
+      "document_id": "pump_pressure",
+      "content": "Pump discharge pressure: compare measured discharge pressure with the documented operating range and review suction conditions."
+    },
+    {
+      "document_id": "motor_electrical",
+      "content": "Electric motor electrical checks: qualified personnel should review insulation resistance records, terminal condition, and supply voltage using approved procedures."
+    }
+  ],
+  "cases": [
+    {
+      "question": "How should a motor bearing be inspected for vibration and heat?",
+      "relevant_document_ids": [
+        "motor_bearing"
+      ]
+    },
+    {
+      "question": "What should I verify for motor lubrication intervals?",
+      "relevant_document_ids": [
+        "motor_lubrication"
+      ]
+    },
+    {
+      "question": "How can I inspect a leaking pump mechanical seal?",
+      "relevant_document_ids": [
+        "pump_seal"
+      ]
+    },
+    {
+      "question": "How do I check pump discharge pressure?",
+      "relevant_document_ids": [
+        "pump_pressure"
+      ]
+    },
+    {
+      "question": "Which electrical checks are recorded for an electric motor?",
+      "relevant_document_ids": [
+        "motor_electrical"
+      ]
+    }
+  ]
+}
