@@ -1127,6 +1127,11 @@ The Knowledge Base now includes a factory-scoped governance overview with counts
 
 
 
+
+
+### Original manual integrity verification (M7.24)
+
+Before serving an authenticated original-manual download, the API streams the stored file through SHA-256 and compares the result with the hash recorded at ingestion. If the file is missing, the existing not-found response is returned; if its contents no longer match, the API refuses the download with HTTP 409 and writes a factory-scoped `knowledge_document.integrity_check_failed` audit event containing the expected and observed hashes. The check uses bounded 1 MiB reads rather than loading the entire file into memory. This detects accidental or unauthorized changes to the local stored copy; it does not prove that the uploaded source was authentic, protect against a privileged attacker changing both the file and database, or replace encrypted, access-controlled backups and storage permissions.
 ### Retention and controlled manual purge (M7.23)
 
 Permanent deletion is restricted to factory administrators and only applies to a **non-current** document version whose lifecycle state is `archived` or `superseded`. Current manuals and pending-review uploads cannot be purged through this endpoint. To retire a current manual, an administrator archives it and a replacement revision must finish ingestion first; the previous revision then becomes superseded and can be purged from its version history. The UI asks for confirmation and identifies the affected revision. Document chunks and the locally stored original are removed, while a factory audit event (`knowledge_document.purged`) retains the actor, document/version identifiers, filename, title, and content hash. The audit event does not retain the document contents. This is a basic controlled-purge safeguard, not a configurable legal retention schedule, immutable/WORM audit store, or backup-retention policy. Keep independent backups according to factory and legal requirements.
