@@ -1058,7 +1058,7 @@ The default local RAG path uses BM25 lexical retrieval with conservative mainten
 
 When a question includes an equipment type or equipment code, local retrieval gives a modest ranking preference to matching manuals (exact equipment code first, then matching equipment type). Documents with no equipment metadata remain eligible as general references. The API continues to apply factory isolation and equipment-scope filtering before ranking. Retrieval scores are ranking values, not confidence probabilities.
 
-The offline fixture benchmark includes synonym-style questions. Run it from the backend directory:
+Local BM25 also applies a query-term coverage gate so a passage matching only a small fragment of a long question is not returned as relevant. This is a conservative lexical filter, not a confidence estimate. Citations expose equipment type, equipment code, and document version. If source excerpts disagree, the local assistant does not reconcile them; users must confirm the currently approved revision with the equipment owner or manufacturer. The offline fixture benchmark includes synonym-style questions. Run it from the backend directory:
 
 ```bash
 python scripts/evaluate_local_rag.py
