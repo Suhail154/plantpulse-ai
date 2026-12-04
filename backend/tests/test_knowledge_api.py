@@ -640,3 +640,39 @@ def test_default_rag_uses_approved_only_and_review_mode_excludes_archived(client
     })
     assert archived_review.status_code == 200
     assert archived_review.json()["grounded"] is False
+
+
+
+def test_knowledge_governance_summary_reports_factory_document_lifecycle(client, monkeypatch):
+    from app import knowledge_ingestion
+    monkeypatch.setattr(knowledge_ingestion, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
+    empty = client.get("/api/v1/knowledge/governance/summary")
+    assert empty.status_code == 200
+    assert empty.json()["scope"] == "signed_in_factory"
+    assert empty.json()["pending_review"] == 0
+
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("governance.txt", io.BytesIO(b"Pump bearing inspection reference content."), "text/plain")},
+    )
+    assert uploaded.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+
+    summary = client.get("/api/v1/knowledge/governance/summary")
+    assert summary.status_code == 200
+    body = summary.json()
+    assert body["current_documents"] == 1
+    assert body["pending_review"] == 1
+    assert body["review_required"] is True
+    assert body["total_versions"] == 1
+
+    document_id = client.get(f"/api/v1/knowledge/ingestion-jobs/{uploaded.json()['job_id']}").json()["document_id"]
+    approved = client.post(
+        f"/api/v1/knowledge/documents/{document_id}/review",
+        data={"status": "approved"},
+    )
+    assert approved.status_code == 200
+    approved_summary = client.get("/api/v1/knowledge/governance/summary").json()
+    assert approved_summary["pending_review"] == 0
+    assert approved_summary["approved"] == 1
+    assert approved_summary["review_required"] is False
