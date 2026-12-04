@@ -26,6 +26,16 @@ def upgrade():
         if "recipient_user_id" not in columns:
             op.add_column("email_outbox", sa.Column("recipient_user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True))
             op.create_index("ix_email_outbox_recipient_user_id", "email_outbox", ["recipient_user_id"])
+    indexes = {i["name"] for i in sa.inspect(bind).get_indexes("notifications")}
+    if "uq_notifications_sla_breach_once" in indexes:
+        op.drop_index("uq_notifications_sla_breach_once", table_name="notifications")
+    op.create_index(
+        "uq_notifications_sla_breach_once", "notifications",
+        ["factory_id", "recipient_user_id", "resource_type", "resource_id", "event_type"],
+        unique=True,
+        postgresql_where=sa.text("event_type IN ('work_order.sla_response_breached', 'work_order.sla_resolution_breached', 'work_order.sla_escalated')"),
+        sqlite_where=sa.text("event_type IN ('work_order.sla_response_breached', 'work_order.sla_resolution_breached', 'work_order.sla_escalated')"),
+    )
     if not inspector.has_table("user_notification_preferences"):
         op.create_table(
             "user_notification_preferences",
