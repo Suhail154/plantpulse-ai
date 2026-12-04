@@ -540,3 +540,72 @@ def test_local_answer_identifies_sources_and_warns_about_possible_discrepancy(mo
     assert "Potential source discrepancy detected" in answer
     assert "false positive" in answer
     assert "do not choose, combine, or average" in answer
+
+
+
+def test_text_extraction_reports_diagnostics():
+    from app.rag_service import extract_text_with_diagnostics
+
+    pages, report = extract_text_with_diagnostics("manual.txt", "text/plain", b"Motor bearing inspection procedure.")
+    assert pages == [(None, "Motor bearing inspection procedure.")]
+    assert report["format"] == "text"
+    assert report["text_pages"] == 1
+    assert report["ocr_pages"] == 0
+    assert report["pages"][0]["method"] == "text"
+    assert report["pages"][0]["characters"] > 0
+
+
+def test_pdf_extraction_reports_page_methods_and_ocr_attempts(monkeypatch):
+    import sys
+    import types
+    from pypdf import PdfWriter
+    from app.config import settings
+    from app import rag_service
+
+    buffer = BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    writer.write(buffer)
+
+    class FakePage:
+        def extract_text(self):
+            return "HEADER"
+
+    class FakeReader:
+        def __init__(self, stream):
+            self.pages = [FakePage()]
+
+    class FakeBitmap:
+        def to_pil(self):
+            return object()
+        def close(self):
+            pass
+
+    class FakePdfPage:
+        def render(self, scale):
+            return FakeBitmap()
+        def close(self):
+            pass
+
+    class FakePdfDocument:
+        def __init__(self, raw):
+            pass
+        def __getitem__(self, index):
+            return FakePdfPage()
+        def close(self):
+            pass
+
+    monkeypatch.setattr(rag_service, "PdfReader", FakeReader)
+    monkeypatch.setitem(sys.modules, "pypdfium2", types.SimpleNamespace(PdfDocument=FakePdfDocument))
+    monkeypatch.setitem(sys.modules, "pytesseract", types.SimpleNamespace(
+        image_to_string=lambda image, lang: "Scanned motor maintenance procedure with detailed bearing inspection"
+    ))
+    monkeypatch.setattr(settings, "rag_ocr_enabled", True)
+    monkeypatch.setattr(settings, "rag_ocr_min_text_chars", 20)
+
+    pages, report = rag_service.extract_text_with_diagnostics("manual.pdf", "application/pdf", buffer.getvalue())
+    assert pages[0][0] == 1
+    assert report["total_pages"] == 1
+    assert report["ocr_pages"] == 1
+    assert report["pages"][0]["method"] == "ocr"
+    assert report["pages"][0]["ocr_attempted"] is True
