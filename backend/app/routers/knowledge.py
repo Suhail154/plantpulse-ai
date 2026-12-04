@@ -167,6 +167,34 @@ def list_knowledge_documents(user: User = Depends(get_current_user), db: Session
 
 
 
+@router.get("/governance/summary")
+def knowledge_governance_summary(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Return lifecycle counts for the signed-in factory only."""
+    rows = db.execute(
+        select(KnowledgeDocument.lifecycle_status, func.count(KnowledgeDocument.id))
+        .where(KnowledgeDocument.factory_id == user.factory_id)
+        .group_by(KnowledgeDocument.lifecycle_status)
+    ).all()
+    counts = {status: count for status, count in rows}
+    current_count = db.scalar(
+        select(func.count(KnowledgeDocument.id)).where(
+            KnowledgeDocument.factory_id == user.factory_id,
+            KnowledgeDocument.is_current.is_(True),
+        )
+    ) or 0
+    pending_count = counts.get("pending_review", 0)
+    return {
+        "current_documents": current_count,
+        "pending_review": pending_count,
+        "approved": counts.get("approved", 0),
+        "archived": counts.get("archived", 0),
+        "superseded": counts.get("superseded", 0),
+        "total_versions": sum(counts.values()),
+        "review_required": pending_count > 0,
+        "scope": "signed_in_factory",
+    }
+
+
 @router.get("/documents/{document_id}/versions")
 def list_document_versions(document_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     document = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.id == document_id, KnowledgeDocument.factory_id == user.factory_id))
