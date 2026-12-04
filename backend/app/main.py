@@ -8,6 +8,7 @@ from app.routers.anomalies import router as anomalies_router
 from app.routers.knowledge import router as knowledge_router
 from app.routers.auth import router as auth_router
 from app.routers.audit import router as audit_router
+from app.routers.devices import router as devices_router
 
 if settings.app_env == "production" and (
     len(settings.jwt_secret_key) < 32
@@ -38,3 +39,4 @@ app.include_router(anomalies_router, prefix=settings.api_v1_prefix)
 app.include_router(knowledge_router, prefix=settings.api_v1_prefix)
 app.include_router(auth_router, prefix=settings.api_v1_prefix)
 app.include_router(audit_router, prefix=settings.api_v1_prefix)
+app.include_router(devices_router, prefix=settings.api_v1_prefix)
