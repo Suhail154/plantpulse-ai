@@ -1017,3 +1017,9 @@ The page listens to the same `plantpulse:telemetry` browser event used by equipm
 
 All values remain explicitly labelled as synthetic. Use the Equipment Health page to review the resulting sensor state, then manually run anomaly analysis and human-reviewed triage. The page is a guided demonstration surface, not a real-time control panel or validated predictive-maintenance claim.
 
+## Production deployment
+
+A separate single-host production Compose profile is available in `docker-compose.production.yml`. It builds the React frontend as a static Nginx image, terminates HTTPS, proxies API and authenticated WebSocket traffic, keeps PostgreSQL and FastAPI private to the Compose network, and uses the TLS/password/ACL Mosquitto configuration. Production secrets and certificates are never committed.
+
+Start with [the production deployment guide](docs/PRODUCTION_DEPLOYMENT.md) and `.env.production.example`. The guide includes setup, firewall/TLS requirements, optional read-only OPC UA startup, and PostgreSQL backup/restore scripts. This is a deployment baseline, not a highly available managed-cloud architecture.
+
