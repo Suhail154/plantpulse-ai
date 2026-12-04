@@ -61,6 +61,19 @@ services:
       db:
         condition: service_healthy
 
+  knowledge-ingestion-worker:
+    build: ./backend
+    command: ["python", "-m", "app.knowledge_ingestion"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://plantpulse:plantpulse_dev_password@db:5432/plantpulse
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
   telemetry-ingestor:
     build: ./backend
     command: ["python", "-m", "app.mqtt_worker"]
