@@ -137,6 +137,22 @@ services:
       api: { condition: service_healthy }
     networks: [internal]
 
+  opcua-gateway:
+    build: ./backend
+    command: ["python", "-m", "app.opcua_worker"]
+    profiles: ["opcua"]
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-plantpulse}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-plantpulse}
+    volumes:
+      - ./secrets/opcua:/run/plantpulse-opcua:ro
+    depends_on:
+      db: { condition: service_healthy }
+      api: { condition: service_healthy }
+    networks: [internal]
+
   frontend:
     build:
       context: .
