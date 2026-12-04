@@ -1,0 +1,33 @@
+name: Production deployment config
+
+on:
+  push:
+    paths:
+      - "docker-compose.production.yml"
+      - "frontend/Dockerfile"
+      - "infrastructure/nginx/**"
+      - "infrastructure/mosquitto/**"
+      - ".env.production.example"
+      - ".dockerignore"
+      - ".github/workflows/production-config.yml"
+  pull_request:
+    paths:
+      - "docker-compose.production.yml"
+      - "frontend/Dockerfile"
+      - "infrastructure/nginx/**"
+      - "infrastructure/mosquitto/**"
+      - ".env.production.example"
+      - ".dockerignore"
+      - ".github/workflows/production-config.yml"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate production Compose configuration
+        run: |
+          cp .env.production.example .env.production
+          docker compose --env-file .env.production -f docker-compose.production.yml config --quiet
+      - name: Build production frontend image
+        run: docker build -f frontend/Dockerfile -t plantpulse-frontend:ci .
