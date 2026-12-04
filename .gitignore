@@ -14,3 +14,6 @@ secrets/
 
 .env.production
 backups/
+
+# Local maintenance manuals and uploaded documents
+data/knowledge/
