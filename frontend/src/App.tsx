@@ -290,6 +290,7 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
  const [question,setQuestion]=useState("");
  const [answer,setAnswer]=useState<any>(null);
  const [file,setFile]=useState<File|null>(null);
+ const [documentTitle,setDocumentTitle]=useState("");
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
@@ -319,9 +320,10 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
   setBusy(true);setError("");setNotice("");
   try{
    const data=new FormData();data.append("file",file);
-   if(selectedEquipment){data.append("equipment_type",selectedEquipment.equipment_type);data.append("equipment_code",selectedEquipment.equipment_code);data.append("title",selectedEquipment.equipment_code+" maintenance document");}
+   if(documentTitle.trim())data.append("title",documentTitle.trim());
+   if(selectedEquipment){data.append("equipment_type",selectedEquipment.equipment_type);data.append("equipment_code",selectedEquipment.equipment_code);}
    const result=await api<any>("/knowledge/documents",{method:"POST",body:data});
-   setFile(null);
+   setFile(null);setDocumentTitle("");
    if(result.job_id){setPendingJobs(current=>current.includes(result.job_id)?current:[...current,result.job_id]);setJobStatus(current=>({...current,[result.job_id]:{status:result.status}}));setNotice("Upload accepted. Check processing status to see when it becomes available.");}
    else{setNotice(result.duplicate?"This document is already in your library.":"Document is already processed.");await load();}
   }catch(e){setError(e instanceof Error?e.message:"Upload failed.");}
@@ -358,7 +360,11 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
    <div className="panel p-5">
     <div className="flex items-center justify-between gap-3"><h3 className="font-bold flex gap-2 items-center"><BookOpen size={17} className="text-teal-300"/>Equipment documents</h3><button className="btn-ghost text-xs" onClick={load} disabled={busy}>Refresh library</button></div>
     <p className="text-xs muted mt-1">PDF, TXT or Markdown · stored in your local persistent volume · no cloud storage charges</p>
-    {canManage&&<div className="mt-4 flex flex-wrap gap-2"><input type="file" accept=".pdf,.txt,.md" className="field flex-1 min-w-0 text-xs" onChange={e=>setFile(e.target.files?.[0]||null)}/><button className="btn-primary" disabled={!file||busy} onClick={upload}>Upload manual</button></div>}
+    {canManage&&<div className="mt-4 space-y-2">
+     <input type="file" accept=".pdf,.txt,.md" className="field w-full text-xs" onChange={e=>{const chosen=e.target.files?.[0]||null;setFile(chosen);if(chosen)setDocumentTitle(chosen.name.split(".").slice(0,-1).join(".")||chosen.name);}}/>
+     <input type="text" maxLength={240} className="field w-full text-sm" placeholder="Document title (optional)" value={documentTitle} onChange={e=>setDocumentTitle(e.target.value)}/>
+     <div className="flex justify-end"><button className="btn-primary" disabled={!file||busy} onClick={upload}>Upload manual</button></div>
+    </div>}
     {pendingJobs.length>0&&<div className="mt-4 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3"><div className="text-sm font-semibold">Documents processing</div><p className="text-xs muted mt-1">{pendingJobs.length} ingestion job(s) are still queued or running.</p><button className="btn-ghost text-xs mt-2" disabled={busy} onClick={checkJobs}>{busy?"Checking…":"Check processing status"}</button>{Object.entries(jobStatus).map(([id,status]:[string,any])=><div key={id} className="text-xs muted mt-2">{id.slice(0,8)} · {status.status}{status.error?" · "+status.error:""}</div>)}</div>}
     {docs.length===0?<Empty icon={<BookOpen/>} title="No manuals uploaded" text="Upload OEM manuals and maintenance procedures to build your factory knowledge base."/>:<div className="mt-5 space-y-3">{docs.map(d=><div key={d.id} className="flex flex-wrap items-center gap-3 border-b border-slate-800 pb-3"><div className="bg-sky-400/10 text-sky-300 p-2 rounded-lg"><BookOpen size={16}/></div><div className="min-w-0 flex-1"><div className="text-sm font-semibold truncate">{d.title}</div><div className="text-xs muted">{d.filename} · v{d.version_number} · {d.chunks_created} chunks</div><div className="text-[11px] text-slate-500 mt-1">{d.equipment_code||d.equipment_type||"Factory-wide"} · {fmt(d.uploaded_at)}</div></div><Status value={d.is_current?"active":"archived"}/><button className="btn-ghost text-xs" disabled={busy} onClick={()=>download(d)}>Download</button>{canManage&&<button className="text-xs text-rose-300 px-2 py-1" disabled={busy} onClick={()=>remove(d)}>Delete</button>}</div>)}</div>}
    </div>
