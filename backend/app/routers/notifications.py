@@ -128,6 +128,8 @@ def update_notification_preferences(payload: NotificationPreferenceUpdate,
     _validate_clock(payload.quiet_hours_end)
     if bool(payload.quiet_hours_start) != bool(payload.quiet_hours_end):
         raise HTTPException(status_code=422, detail="Set both quiet-hours start and end, or neither.")
+    if payload.quiet_hours_start == payload.quiet_hours_end and payload.quiet_hours_start is not None:
+        raise HTTPException(status_code=422, detail="Quiet-hours start and end must be different.")
     try:
         ZoneInfo(payload.timezone_name)
     except (ZoneInfoNotFoundError, ValueError):
