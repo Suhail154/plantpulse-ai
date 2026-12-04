@@ -424,7 +424,7 @@ LLM answer grounded in retrieved excerpts
 Answer + source citations
 ```
 
-- This first version stores embedding vectors as JSON and ranks them in application memory. Embeddings are requested in batches of 64 to bound provider request size. It is suitable for a small prototype knowledge base, not a large enterprise corpus; a vector index such as pgvector should be introduced as the corpus grows.
+- PostgreSQL stores embeddings as `vector(1536)` and retrieves the nearest chunks with pgvector cosine distance using an HNSW index. SQLite remains supported for isolated unit tests and uses JSON plus an in-process cosine fallback. Embeddings are requested in batches of 64. The configured default model `text-embedding-3-small` produces 1,536-dimensional vectors; changing to a model with a different dimension requires a planned schema migration.
 - Scanned PDF OCR, document versioning, background ingestion, access control, tenant isolation, and audit logs are not implemented yet.
 - Uploaded documents must be reviewed for accuracy and approved for use. Do not upload confidential plant data to an external AI provider unless the organization has approved that data-processing arrangement.
 - RAG citations show which excerpts were retrieved; they do not prove that a maintenance recommendation is correct or safe. Follow manufacturer procedures and plant safety rules, and require qualified human review.
@@ -480,8 +480,8 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M3.1 — Explainable rolling robust-statistics anomaly detection, persistent alerts, and acknowledgement API (equipment-specific validation pending)
 - [ ] M3.2 — Scheduled/streaming scoring, sensor-specific operating thresholds, and alert notifications
 - [x] M4.1 — PDF/TXT/Markdown knowledge ingestion, embedding storage, similarity retrieval, cited RAG answer API (small-corpus prototype)
-- [x] M4.2 (hardening slice) — validate generated citation labels against retrieved sources; withhold answers with missing or unknown citations; cascade document deletion to chunks; add API/service regression tests
-- [ ] M4.3 — pgvector indexing, OCR, background ingestion, document versioning, access control, and RAG evaluation
+- [x] M4.2 — validate generated citation labels against retrieved sources; cascade document deletion; move PostgreSQL embeddings to pgvector with HNSW cosine search; retain SQLite test fallback; add PostgreSQL migration/search CI
+- [ ] M4.3 — OCR, background ingestion, document versioning, access control, and RAG evaluation
 - [ ] M5 — Work orders, analytics, and cloud + factory deployment
 
 ## Safety
