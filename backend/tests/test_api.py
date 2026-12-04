@@ -925,3 +925,37 @@ def test_notification_preferences_quiet_hours_and_delivery_status_api(client):
     deliveries = client.get("/api/v1/notifications/email-deliveries")
     assert deliveries.status_code == 200
     assert deliveries.json()["items"] == []
+
+
+def test_preventive_maintenance_plan_api_creates_and_lists_factory_plan(client):
+    equipment_id = create_motor_and_sensor(client)
+    due = "2027-01-15T09:00:00Z"
+    created = client.post("/api/v1/maintenance-plans", json={
+        "equipment_id": equipment_id,
+        "name": "Monthly motor inspection",
+        "priority": "medium",
+        "interval_days": 30,
+        "next_due_at": due,
+        "checklist": ["Inspect coupling", "Check vibration trend"],
+    })
+    assert created.status_code == 201, created.text
+    plan = created.json()
+    assert plan["interval_days"] == 30
+    assert plan["checklist"] == ["Inspect coupling", "Check vibration trend"]
+    listed = client.get("/api/v1/maintenance-plans", params={"active_only": "true"})
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+    assert listed.json()[0]["id"] == plan["id"]
+
+
+def test_preventive_plan_requires_valid_interval_and_runtime_sensor(client):
+    equipment_id = create_motor_and_sensor(client)
+    missing_interval = client.post("/api/v1/maintenance-plans", json={
+        "equipment_id": equipment_id, "name": "Invalid plan",
+    })
+    assert missing_interval.status_code == 422
+    missing_runtime_sensor = client.post("/api/v1/maintenance-plans", json={
+        "equipment_id": equipment_id, "name": "Runtime plan",
+        "interval_runtime_hours": 250, "next_due_runtime_hours": 1000,
+    })
+    assert missing_runtime_sensor.status_code == 422
