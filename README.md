@@ -243,7 +243,7 @@ Content-Type: application/json
 {"sensor_id":"<sensor-uuid>"}
 ```
 
-The response includes a device username, a randomly generated `one_time_password`, and an Ed25519 `device_private_key_pem`. Save the password and private key securely on the edge host immediately. The private key is delivered only once and is never stored by PlantPulse; the database stores only its public key. The password is never returned by the list endpoint and only its Argon2 hash is stored by PlantPulse. Protect the API with HTTPS in any non-local deployment, and never paste either secret into tickets, source control, or shared logs.
+Device credentials expire after `DEVICE_CREDENTIAL_TTL_DAYS` (default 365 days); set the value in `.env` to match the factory's security policy. The API response includes `expires_at`. Expired credentials are rejected by the ingestion worker; rotate the device to issue a fresh password and signing key. The response includes a device username, a randomly generated `one_time_password`, and an Ed25519 `device_private_key_pem`. Save the password and private key securely on the edge host immediately. The private key is delivered only once and is never stored by PlantPulse; the database stores only its public key. The password is never returned by the list endpoint and only its Argon2 hash is stored by PlantPulse. Protect the API with HTTPS in any non-local deployment, and never paste either secret into tickets, source control, or shared logs.
 
 For a broker using the secure Compose profile, add the username and set its password interactively on the broker host (the password file is mounted read-only inside the container):
 
@@ -447,7 +447,7 @@ Factory administrators can create maintenance-engineer or technician accounts wi
 
 Knowledge documents and ingestion jobs carry a factory ID. Every knowledge list, revision, delete, job-status, duplicate-check, and RAG retrieval query is scoped to the authenticated factory. Document hashes are unique within a factory, not globally. Migration 0008 places pre-existing unscoped knowledge data into a reserved `legacy-unassigned` factory that new registrations cannot access.
 
-Factory administrators can review the factory's audit history with `GET /api/v1/audit-logs` (optional filters: `action`, `resource_type`, `since`, `limit`, `offset`). Audit records include actor, action, resource reference, timestamp, and limited metadata; passwords, tokens, uploaded file contents, and maintenance question text are not recorded. Audit records are written in the same database transaction as the action for the instrumented API operations. The endpoint is read-only; retention, export, tamper-evident storage, and audit coverage for every background/system action are not yet implemented.
+Factory administrators can review the factory's audit history with `GET /api/v1/audit-logs` (optional filters: `action`, `resource_type`, `since`, `limit`, `offset`). Audit records include actor, action, resource reference, timestamp, and limited metadata; passwords, tokens, uploaded file contents, and maintenance question text are not recorded. Audit records are written in the same database transaction as the action for the instrumented API operations. Factory administrators can export a bounded CSV snapshot with `GET /api/v1/audit-logs/export` (filters: `action`, `resource_type`, `since`, `until`; maximum 10,000 rows). Exported values are escaped against spreadsheet formula execution. Retention deletion and tamper-evident storage are not implemented; export is not an archival guarantee.
 
 **Scope warning:** knowledge, equipment, sensors, telemetry readings, anomaly endpoints, and gateway-status visibility are authenticated and factory-scoped. MQTT ingestion now requires an active device registration bound to the sensor and its equipment. Existing equipment, gateway, and telemetry rows are assigned to the reserved `legacy-unassigned` factory during migration 0009. OPC UA gateway status requires `OPCUA_FACTORY_ID`. Public self-registration is for development; production onboarding should be restricted or invitation-based. Refresh tokens, password reset, rate limiting, broker-password automation, audit retention/export, device key expiry policy, and full security review remain outstanding.
 
@@ -519,7 +519,7 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 
 ## Current limitations
 
-- Factory-scoped API access is implemented for knowledge, equipment, sensors, telemetry, anomalies, gateway status, and MQTT device registrations. Broker password automation, audit retention/export, device key expiry policy, rate limiting, and full production security review are still outstanding.
+- Factory-scoped API access is implemented for knowledge, equipment, sensors, telemetry, anomalies, gateway status, and MQTT device registrations. Broker password automation, audit retention deletion/archival, tamper-evident storage, rate limiting, and full production security review are still outstanding.
 - The default development broker allows anonymous access on unencrypted port 1883. Never use it on a production factory network.
 - Secure Compose is a deployment template; certificate issuance, secret provisioning, firewall configuration, and security review remain deployment responsibilities.
 - Edge buffering is at-least-once delivery. The stable event ID and database uniqueness constraint make duplicate delivery safe; it is not an end-to-end exactly-once guarantee.
@@ -545,7 +545,8 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M4.5.2 — transactional factory-scoped audit trail for factory registration, user creation, equipment/sensor creation, CSV telemetry uploads, knowledge document operations, and anomaly actions
 - [x] M4.5.3 — factory-admin device provisioning, one-time secrets, rotation/revocation, MQTT ingestion enforcement, last-seen tracking, and edge publisher username support 
 - [x] M4.5.4 — Ed25519-signed MQTT telemetry, one-time private-key delivery, public-key verification, and key rotation support 
-- [ ] M4.5.5 — broker password automation, audit retention/export, key expiry policy, and cross-factory security review
+- [x] M4.5.5 — device credential expiry enforcement and factory-scoped bounded CSV audit export
+- [ ] M4.5.6 — broker password automation, audit archival/retention, tamper-evident logs, and cross-factory security review
 - [ ] M5 — Work orders, analytics, and cloud + factory deployment
 
 ## Safety
