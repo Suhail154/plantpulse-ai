@@ -11,6 +11,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.audit import record_audit
 from app.models import Equipment, Sensor, SensorReading, User
 from app.routers.auth import get_current_user, require_knowledge_editor
 from app.schemas import SensorReadingRead
@@ -113,7 +114,6 @@ async def upload_telemetry_csv(file: UploadFile = File(...), user: User = Depend
             raise HTTPException(status_code=500, detail="Telemetry ingestion is not supported by this database dialect.")
         try:
             result = db.execute(statement)
-            db.commit()
             accepted = result.rowcount or 0
         except Exception:
             db.rollback()
@@ -121,6 +121,8 @@ async def upload_telemetry_csv(file: UploadFile = File(...), user: User = Depend
 
     duplicate_count += len(candidates) - accepted
     rejected = len(rows) - accepted - duplicate_count
+    record_audit(db, factory_id=user.factory_id, actor_user_id=user.id, action="telemetry.csv_uploaded", resource_type="telemetry_batch", resource_id=None, details={"filename": file.filename, "rows_seen": len(rows), "accepted": accepted, "duplicates": duplicate_count, "rejected": rejected})
+    db.commit()
     return {
         "filename": file.filename,
         "rows_seen": len(rows),
