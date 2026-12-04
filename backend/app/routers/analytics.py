@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import AnomalyEvent, DowntimeEvent, Equipment, PreventiveMaintenancePlan, Sensor, SensorReading, User, WorkOrder
+from app.models import AnomalyEvent, DowntimeEvent, Equipment, GatewayStatus, PreventiveMaintenancePlan, Sensor, SensorReading, User, WorkOrder
 from app.routers.auth import get_current_user
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
@@ -126,7 +126,7 @@ def analytics_failures(start: datetime | None = None, end: datetime | None = Non
 
 
 @router.get("/equipment-health")
-def equipment_health(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def equipment_health(stale_after_seconds: int = Query(default=300, ge=30, le=86400), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Operational condition summary; deliberately not a predictive health score."""
     now = datetime.now(timezone.utc)
     equipment_rows = db.scalars(
@@ -137,8 +137,8 @@ def equipment_health(user: User = Depends(get_current_user), db: Session = Depen
         return {"generated_at": now, "items": [], "summary": {
             "total": 0, "attention": 0, "monitoring": 0, "no_telemetry": 0, "normal": 0,
             "open_anomalies": 0, "open_downtime": 0, "open_work_orders": 0,
-            "overdue_work_orders": 0, "preventive_due": 0,
-        }}
+            "overdue_work_orders": 0, "preventive_due": 0, "stale_sensors": 0},
+            "gateways": [], "stale_after_seconds": stale_after_seconds}
 
     equipment_ids = [item.id for item in equipment_rows]
     ranked_readings = (
@@ -213,11 +213,23 @@ def equipment_health(user: User = Depends(get_current_user), db: Session = Depen
             if bucket["next_due_at"] is None or due < bucket["next_due_at"]:
                 bucket["next_due_at"] = due.isoformat()
 
+    gateways = db.scalars(select(GatewayStatus).where(
+        GatewayStatus.factory_id == user.factory_id
+    ).order_by(GatewayStatus.gateway_id)).all()
+    gateway_payload = [{
+        "gateway_id": gateway.gateway_id, "protocol": gateway.protocol,
+        "status": gateway.status, "last_read_at": gateway.last_read_at,
+        "last_connected_at": gateway.last_connected_at,
+        "stale": gateway.last_read_at is None or
+            (now - _utc(gateway.last_read_at)).total_seconds() > stale_after_seconds,
+        "last_error": gateway.last_error,
+    } for gateway in gateways]
+
     items = []
     summary = {"total": len(equipment_rows), "attention": 0, "monitoring": 0,
                "no_telemetry": 0, "normal": 0, "open_anomalies": 0,
                "open_downtime": 0, "open_work_orders": 0,
-               "overdue_work_orders": 0, "preventive_due": 0}
+               "overdue_work_orders": 0, "preventive_due": 0, "stale_sensors": 0}
     for equipment in equipment_rows:
         sensors = [row for row in latest_by_sensor.values() if row.equipment_id == equipment.id]
         anomaly = anomalies_by_equipment.get(equipment.id, {"total": 0, "critical": 0, "high": 0, "medium": 0, "low": 0})
@@ -250,17 +262,29 @@ def equipment_health(user: User = Depends(get_current_user), db: Session = Depen
             status = "normal"
 
         latest = max(sensors, key=lambda row: _utc(row.recorded_at)) if sensors else None
+        stale_sensors = sum(
+            (now - _utc(row.recorded_at)).total_seconds() > stale_after_seconds
+            for row in sensors
+        )
+        sensor_count = len(equipment.sensors)
+        missing_readings = max(0, sensor_count - len(sensors))
+        stale_sensor_count = stale_sensors + missing_readings
+        summary["stale_sensors"] += stale_sensor_count
         items.append({
             "equipment_id": str(equipment.id), "equipment_code": equipment.equipment_code,
             "name": equipment.name, "equipment_type": equipment.equipment_type.value if hasattr(equipment.equipment_type, "value") else str(equipment.equipment_type),
             "location": equipment.location, "equipment_status": equipment.status.value if hasattr(equipment.status, "value") else str(equipment.status),
             "condition_status": status, "reason_codes": reasons,
-            "sensor_count": len(equipment.sensors), "sensors_with_readings": len(sensors),
+            "sensor_count": sensor_count, "sensors_with_readings": len(sensors),
+            "stale_sensor_count": stale_sensor_count,
+            "stale_after_seconds": stale_after_seconds,
             "latest_reading_at": latest.recorded_at if latest else None,
             "latest_reading_source": latest.source if latest else None,
             "latest_sensors": [{"sensor_code": row.sensor_code, "measurement_type": row.measurement_type,
                                 "value": row.value, "unit": row.unit, "recorded_at": row.recorded_at,
-                                "source": row.source} for row in sorted(sensors, key=lambda x: x.sensor_code)],
+                                "source": row.source,
+                                "stale": (now - _utc(row.recorded_at)).total_seconds() > stale_after_seconds}
+                               for row in sorted(sensors, key=lambda x: x.sensor_code)],
             "open_anomalies": anomaly, "open_downtime_events": downtime,
             "work_orders": orders, "preventive_maintenance": maintenance,
         })
@@ -272,4 +296,5 @@ def equipment_health(user: User = Depends(get_current_user), db: Session = Depen
         summary["preventive_due"] += maintenance["calendar_due"]
 
     return {"generated_at": now, "items": items, "summary": summary,
+            "gateways": gateway_payload, "stale_after_seconds": stale_after_seconds,
             "interpretation": "Condition status is a transparent operational attention indicator, not an ML health score, failure probability, or remaining-useful-life estimate. Only calendar preventive due dates are included; runtime-hour plans are not inferred here."}
