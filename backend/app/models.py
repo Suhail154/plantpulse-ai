@@ -378,11 +378,56 @@ class WorkOrder(Base):
     sla_response_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sla_resolution_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sla_escalation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    preventive_plan_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("preventive_maintenance_plans.id", ondelete="SET NULL"), nullable=True, index=True)
+    maintenance_checklist: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    maintenance_checklist_completed_items: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     first_response_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class PreventiveMaintenancePlan(Base):
+    __tablename__ = "preventive_maintenance_plans"
+    __table_args__ = (
+        Index("ix_preventive_plans_factory_active_due", "factory_id", "is_active", "next_due_at"),
+        CheckConstraint("interval_days IS NULL OR interval_days > 0", name="ck_preventive_interval_days_positive"),
+        CheckConstraint("interval_runtime_hours IS NULL OR interval_runtime_hours > 0", name="ck_preventive_interval_runtime_positive"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
+    equipment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("equipment.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    assigned_to_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    priority: Mapped[str] = mapped_column(String(16), default="medium", nullable=False)
+    interval_days: Mapped[int | None] = mapped_column(nullable=True)
+    interval_runtime_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
+    next_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_due_runtime_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
+    checklist: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    last_generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class PreventiveMaintenanceRun(Base):
+    __tablename__ = "preventive_maintenance_runs"
+    __table_args__ = (
+        UniqueConstraint("plan_id", "cycle_key", name="uq_preventive_run_plan_cycle"),
+        Index("ix_preventive_runs_factory_created", "factory_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
+    plan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("preventive_maintenance_plans.id", ondelete="CASCADE"), nullable=False, index=True)
+    work_order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("work_orders.id", ondelete="CASCADE"), nullable=False, unique=True)
+    cycle_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    trigger_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    measured_runtime_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class WorkOrderSLAPolicy(Base):
