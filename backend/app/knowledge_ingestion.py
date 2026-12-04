@@ -73,6 +73,7 @@ def process_next_job(db: Session) -> bool:
                 if not previous.is_current:
                     raise ValueError("Only the current document version can be revised.")
                 previous.is_current = False
+                previous.lifecycle_status = "superseded"
             document = KnowledgeDocument(
                 factory_id=job.factory_id,
                 title=job.title,
@@ -86,6 +87,7 @@ def process_next_job(db: Session) -> bool:
                 document_series_id=previous.document_series_id if previous else uuid.uuid4(),
                 version_number=(previous.version_number + 1) if previous else 1,
                 is_current=True,
+                lifecycle_status="pending_review",
             )
             db.add(document)
             db.flush()
