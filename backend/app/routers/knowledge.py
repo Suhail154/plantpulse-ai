@@ -15,6 +15,7 @@ from app.rag_service import (
     answer_with_sources,
     content_hash,
     cosine_similarity,
+    rank_local_chunks,
     create_embeddings,
     validate_answer_citations,
 )
@@ -259,13 +260,6 @@ def ask_maintenance_question(
     query = question.strip()
     if len(query) < 5:
         raise HTTPException(status_code=422, detail="Question must contain at least five non-space characters.")
-    try:
-        query_vector = create_embeddings([query])[0]
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Embedding request failed: {type(exc).__name__}") from exc
-
     statement = select(KnowledgeChunk, KnowledgeDocument).join(
         KnowledgeDocument, KnowledgeChunk.document_id == KnowledgeDocument.id
     ).where(KnowledgeDocument.is_current.is_(True), KnowledgeDocument.factory_id == user.factory_id)
@@ -279,27 +273,39 @@ def ask_maintenance_question(
             (KnowledgeDocument.equipment_type == equipment_type)
             | (KnowledgeDocument.equipment_type.is_(None))
         )
-    if db.get_bind().dialect.name == "postgresql":
-        distance = KnowledgeChunk.embedding.cosine_distance(query_vector)
-        vector_rows = db.execute(
-            statement.add_columns(distance.label("cosine_distance"))
-            .order_by(distance)
-            .limit(settings.rag_top_k)
-        ).all()
-        selected = [
-            (1.0 - distance_value, chunk, document)
-            for chunk, document, distance_value in vector_rows
-            if distance_value is not None
-            and (1.0 - distance_value) >= settings.rag_min_similarity
-        ]
-    else:
+
+    if settings.rag_provider == "local":
         candidates = db.execute(statement).all()
-        ranked = []
-        for chunk, document in candidates:
-            similarity = cosine_similarity(query_vector, chunk.embedding)
-            ranked.append((similarity, chunk, document))
-        ranked.sort(key=lambda item: item[0], reverse=True)
-        selected = [item for item in ranked[:settings.rag_top_k] if item[0] >= settings.rag_min_similarity]
+        selected = rank_local_chunks(query, candidates, settings.rag_top_k)
+    else:
+        try:
+            query_vector = create_embeddings([query])[0]
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Embedding request failed: {type(exc).__name__}") from exc
+
+        if db.get_bind().dialect.name == "postgresql":
+            distance = KnowledgeChunk.embedding.cosine_distance(query_vector)
+            vector_rows = db.execute(
+                statement.add_columns(distance.label("cosine_distance"))
+                .order_by(distance)
+                .limit(settings.rag_top_k)
+            ).all()
+            selected = [
+                (1.0 - distance_value, chunk, document)
+                for chunk, document, distance_value in vector_rows
+                if distance_value is not None
+                and (1.0 - distance_value) >= settings.rag_min_similarity
+            ]
+        else:
+            candidates = db.execute(statement).all()
+            ranked = []
+            for chunk, document in candidates:
+                similarity = cosine_similarity(query_vector, chunk.embedding)
+                ranked.append((similarity, chunk, document))
+            ranked.sort(key=lambda item: item[0], reverse=True)
+            selected = [item for item in ranked[:settings.rag_top_k] if item[0] >= settings.rag_min_similarity]
 
     if not selected:
         return {
