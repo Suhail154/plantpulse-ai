@@ -56,14 +56,14 @@ def process_next_job(db: Session) -> bool:
             raise RuntimeError("Embedding provider returned an incomplete result.")
 
         document = db.scalar(
-            select(KnowledgeDocument).where(KnowledgeDocument.content_sha256 == job.content_sha256)
+            select(KnowledgeDocument).where(KnowledgeDocument.content_sha256 == job.content_sha256, KnowledgeDocument.factory_id == job.factory_id)
         )
         if document is None:
             previous = None
             if job.supersedes_document_id is not None:
                 previous = db.scalar(
                     select(KnowledgeDocument)
-                    .where(KnowledgeDocument.id == job.supersedes_document_id)
+                    .where(KnowledgeDocument.id == job.supersedes_document_id, KnowledgeDocument.factory_id == job.factory_id)
                     .with_for_update()
                 )
                 if previous is None:
@@ -72,6 +72,7 @@ def process_next_job(db: Session) -> bool:
                     raise ValueError("Only the current document version can be revised.")
                 previous.is_current = False
             document = KnowledgeDocument(
+                factory_id=job.factory_id,
                 title=job.title,
                 filename=job.filename,
                 content_sha256=job.content_sha256,
