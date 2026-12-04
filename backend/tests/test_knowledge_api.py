@@ -115,7 +115,7 @@ def test_ask_rejects_unknown_or_missing_citations(client, monkeypatch):
     assert unknown.status_code == 200
     assert unknown.json()["grounded"] is False
     assert unknown.json()["citations"] == []
-    assert "could not provide verifiable citations" in unknown.json()["answer"]
+    assert "did not provide verifiable citations" in unknown.json()["answer"]
 
     monkeypatch.setattr(knowledge, "answer_with_sources", lambda question, blocks: "Inspect the bearing carefully.")
     missing = client.post(
