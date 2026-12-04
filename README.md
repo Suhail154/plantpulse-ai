@@ -366,7 +366,7 @@ Delete a document and its chunks:
 DELETE /api/v1/knowledge/documents/{document_id}
 ```
 
-Uploads are stored as durable database-backed jobs and return HTTP `202` with a `job_id`. A separate worker extracts text, chunks it, creates embeddings, and stores the document. Poll `GET /api/v1/knowledge/ingestion-jobs/{job_id}` until the status is `succeeded` or `failed`. The worker retries processing failures up to three attempts and re-queues jobs left in `processing` for more than 15 minutes after a worker crash. The raw upload payload is cleared after successful ingestion. Duplicate content is deduplicated by SHA-256. PDFs with selectable text are parsed directly. Empty/scanned pages use an OCR fallback powered by Tesseract and PDFium (enabled by default, capped at 50 pages and 180 DPI by default). The Docker image installs the English Tesseract engine; custom languages require the corresponding Tesseract language data.
+Uploads are stored as durable database-backed jobs and return HTTP `202` with a `job_id`. A separate worker extracts text, chunks it, creates embeddings, and stores the document. Poll `GET /api/v1/knowledge/ingestion-jobs/{job_id}` until the status is `succeeded` or `failed`. To upload a replacement manual, call `POST /api/v1/knowledge/documents/{document_id}/versions` with the new file. List its history with `GET /api/v1/knowledge/documents/{document_id}/versions`. The worker retries processing failures up to three attempts and re-queues jobs left in `processing` for more than 15 minutes after a worker crash. The raw upload payload is cleared after successful ingestion. Duplicate content is deduplicated by SHA-256. PDFs with selectable text are parsed directly. Empty/scanned pages use an OCR fallback powered by Tesseract and PDFium (enabled by default, capped at 50 pages and 180 DPI by default). The Docker image installs the English Tesseract engine; custom languages require the corresponding Tesseract language data.
 
 ### Ask a maintenance question
 
@@ -481,7 +481,7 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [ ] M3.2 — Scheduled/streaming scoring, sensor-specific operating thresholds, and alert notifications
 - [x] M4.1 — PDF/TXT/Markdown knowledge ingestion, embedding storage, similarity retrieval, cited RAG answer API (small-corpus prototype)
 - [x] M4.2 — validate generated citation labels against retrieved sources; cascade document deletion; move PostgreSQL embeddings to pgvector with HNSW cosine search; retain SQLite test fallback; add PostgreSQL migration/search CI
-- [ ] M4.3 — durable background ingestion worker, job-status API, and bounded scanned-PDF OCR complete; remaining: document versioning, access control, tenant isolation, and RAG evaluation
+- [ ] M4.3 — durable background ingestion, bounded scanned-PDF OCR, and document version history complete; remaining: access control, tenant isolation, and RAG evaluation
 - [ ] M5 — Work orders, analytics, and cloud + factory deployment
 
 ## Safety
