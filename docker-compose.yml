@@ -116,6 +116,17 @@ services:
       db: { condition: service_healthy }
       api: { condition: service_healthy }
     restart: unless-stopped
+  factory-simulator:
+    build: ./backend
+    profiles: ["demo"]
+    entrypoint: ["python", "-m", "edge.simulate_factory"]
+    command: ["--config", "/run/plantpulse-simulator/config.json", "--host", "mqtt"]
+    volumes:
+      - ./secrets/simulator:/run/plantpulse-simulator:ro
+    depends_on:
+      mqtt:
+        condition: service_healthy
+    restart: "no"
   telemetry-ingestor:
     build: ./backend
     command: ["python", "-m", "app.mqtt_worker"]
