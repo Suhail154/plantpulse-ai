@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.audit import record_audit
-from app.models import Equipment, KnowledgeChunk, KnowledgeDocument, KnowledgeIngestionJob, User
+from app.models import AnomalyEvent, Equipment, KnowledgeChunk, KnowledgeDocument, KnowledgeIngestionJob, Sensor, SensorReading, User, WorkOrder
 from app.routers.auth import get_current_user, require_knowledge_editor, require_factory_admin
 from app.document_storage import delete_document_file, resolve_document_path
 from fastapi.responses import FileResponse
