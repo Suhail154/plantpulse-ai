@@ -409,7 +409,7 @@ Factory administrators can create maintenance-engineer or technician accounts wi
 
 Knowledge documents and ingestion jobs carry a factory ID. Every knowledge list, revision, delete, job-status, duplicate-check, and RAG retrieval query is scoped to the authenticated factory. Document hashes are unique within a factory, not globally. Migration 0008 places pre-existing unscoped knowledge data into a reserved `legacy-unassigned` factory that new registrations cannot access.
 
-**Scope warning:** this milestone isolates the maintenance knowledge subsystem only. Equipment, sensors, telemetry, gateways, anomalies, and their APIs still need factory ownership and authorization before PlantPulse can be described as fully multi-tenant. Public self-registration is for development; production onboarding should be restricted or invitation-based. Refresh tokens, password reset, rate limiting, account lockout, and audit trails are not yet implemented.
+**Scope warning:** knowledge, equipment, sensors, telemetry readings, anomaly endpoints, and gateway-status visibility are now authenticated and factory-scoped. Existing equipment, gateway, and telemetry rows are assigned to the reserved `legacy-unassigned` factory during migration 0009. MQTT ingestion derives factory ownership from the registered sensor and its equipment. OPC UA gateway status requires `OPCUA_FACTORY_ID`, which must be the UUID of the owning factory. Public self-registration is for development; production onboarding should be restricted or invitation-based. Refresh tokens, password reset, rate limiting, account lockout, device-to-factory provisioning, and audit trails are not yet implemented.
 
 ## M4 architecture and limitations
 
@@ -437,10 +437,16 @@ Answer + source citations
 ```
 
 - PostgreSQL stores embeddings as `vector(1536)` and retrieves the nearest chunks with pgvector cosine distance using an HNSW index. SQLite remains supported for isolated unit tests and uses JSON plus an in-process cosine fallback. Embeddings are requested in batches of 64. The configured default model `text-embedding-3-small` produces 1,536-dimensional vectors; changing to a model with a different dimension requires a planned schema migration.
-- Background ingestion uses a durable PostgreSQL job queue and a separate Compose worker. Uploaded bytes are stored in the job row until successful ingestion, then cleared. Scanned-page OCR is available through Tesseract/PDFium with configurable page and DPI limits. Document versioning is implemented. JWT authentication and factory isolation now protect the knowledge API; broader equipment/telemetry tenant isolation and audit logs remain planned.
+- Background ingestion uses a durable PostgreSQL job queue and a separate Compose worker. Uploaded bytes are stored in the job row until successful ingestion, then cleared. Scanned-page OCR is available through Tesseract/PDFium with configurable page and DPI limits. Document versioning is implemented. JWT authentication and factory isolation now protect the knowledge, equipment, telemetry, anomaly, and gateway-status APIs. Device provisioning and audit logs remain planned.
 - Uploaded documents must be reviewed for accuracy and approved for use. Do not upload confidential plant data to an external AI provider unless the organization has approved that data-processing arrangement.
 - RAG citations show which excerpts were retrieved; they do not prove that a maintenance recommendation is correct or safe. Follow manufacturer procedures and plant safety rules, and require qualified human review.
 - If the API key is missing, ingestion and question answering return a configuration error; the rest of PlantPulse continues to work.
+
+## Equipment and telemetry factory isolation
+
+All equipment and sensor registry endpoints require a bearer token. A factory administrator or maintenance engineer can register equipment and sensors; all authenticated factory roles can view only their own factory records. CSV telemetry uploads are limited to sensors belonging to the caller's factory, and readings can only be queried through equipment owned by that factory. Telemetry records persist their factory ID; duplicate event IDs are idempotent within a factory. MQTT ingestion resolves the sensor and owning equipment before persisting a reading. The OPC UA worker requires `OPCUA_FACTORY_ID` and writes gateway status under that factory; gateway status queries are factory-filtered.
+
+Migration 0009 backfills legacy equipment, gateway status, and telemetry rows into `legacy-unassigned` before enforcing ownership. This protects old data from being silently exposed to newly registered factories. Configure `OPCUA_FACTORY_ID` using the factory UUID returned by `GET /api/v1/auth/me`.
 
 ## CSV telemetry remains supported
 
@@ -473,7 +479,7 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 
 ## Current limitations
 
-- Knowledge APIs use JWT authentication and factory isolation. Equipment, sensor, telemetry, gateway, and anomaly APIs are not yet tenant-scoped; do not treat the whole platform as production multi-tenant secure.
+- Factory-scoped API access is implemented for knowledge, equipment, sensors, telemetry, anomalies, and gateway status. Device provisioning, audit logs, rate limiting, and full production security review are still outstanding.
 - The default development broker allows anonymous access on unencrypted port 1883. Never use it on a production factory network.
 - Secure Compose is a deployment template; certificate issuance, secret provisioning, firewall configuration, and security review remain deployment responsibilities.
 - Edge buffering is at-least-once delivery. The stable event ID and database uniqueness constraint make duplicate delivery safe; it is not an end-to-end exactly-once guarantee.
@@ -494,7 +500,9 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M4.1 — PDF/TXT/Markdown knowledge ingestion, embedding storage, similarity retrieval, cited RAG answer API (small-corpus prototype)
 - [x] M4.2 — validate generated citation labels against retrieved sources; cascade document deletion; move PostgreSQL embeddings to pgvector with HNSW cosine search; retain SQLite test fallback; add PostgreSQL migration/search CI
 - [x] M4.3 — durable background ingestion, bounded scanned-PDF OCR, and document version history
-- [ ] M4.4 — JWT authentication, factory-scoped knowledge documents/jobs/RAG, and knowledge-role checks complete; remaining: equipment/telemetry tenant isolation, audit logs, and RAG evaluation
+- [x] M4.4 — JWT authentication, factory-scoped knowledge documents/jobs/RAG, and knowledge-role checks
+- [x] M4.5.1 — factory-scoped equipment, sensors, telemetry, anomaly APIs, and gateway status; MQTT resolves factory ownership from equipment and OPC UA requires a configured factory UUID
+- [ ] M4.5.2 — device provisioning, audit trails, and cross-factory security review
 - [ ] M5 — Work orders, analytics, and cloud + factory deployment
 
 ## Safety
