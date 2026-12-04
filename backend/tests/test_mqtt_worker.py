@@ -83,7 +83,7 @@ def test_mqtt_rejects_unknown_sensor_and_wrong_unit(mqtt_db):
     with pytest.raises(ValueError, match="unknown or unprovisioned device"):
         mqtt_worker.persist_message(
             "plantpulse/v1/NOT-REGISTERED/telemetry",
-            signed_payload("NOT-REGISTERED", "mqtt-event-002", unit="degC"),
+            signed_payload("MQTT-MTR-TEMP", "mqtt-event-002", unit="degC"),
         )
 
 
