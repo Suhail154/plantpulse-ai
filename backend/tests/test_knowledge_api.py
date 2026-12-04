@@ -163,7 +163,7 @@ def test_ask_rejects_unknown_or_missing_citations(client, monkeypatch):
     assert missing.json()["citations"] == []
 
 
-def test_delete_document_removes_its_chunks(client, monkeypatch):
+def test_delete_document_requires_non_current_archived_version(client, monkeypatch):
     monkeypatch.setattr(knowledge, "create_embeddings", lambda texts: [[1.0, 0.0] for _ in texts])
     content = b"Motor bearing lubrication and inspection instructions."
     uploaded = client.post(
@@ -172,14 +172,27 @@ def test_delete_document_removes_its_chunks(client, monkeypatch):
     )
     assert uploaded.status_code == 202
     assert run_one_ingestion_job(monkeypatch) is True
+    document_id = client.get(
+        f"/api/v1/knowledge/ingestion-jobs/{uploaded.json()['job_id']}"
+    ).json()["document_id"]
 
-    job_id = uploaded.json()["job_id"]
-    job_status = client.get(f"/api/v1/knowledge/ingestion-jobs/{job_id}").json()
-    document_id = job_status["document_id"]
-    deleted = client.delete(f"/api/v1/knowledge/documents/{document_id}")
-    assert deleted.status_code == 204
-    assert client.get("/api/v1/knowledge/documents").json() == []
+    blocked = client.delete(f"/api/v1/knowledge/documents/{document_id}")
+    assert blocked.status_code == 409
 
+    archived = client.post(
+        f"/api/v1/knowledge/documents/{document_id}/review",
+        data={"status": "archived", "note": "Withdrawn before replacement."},
+    )
+    assert archived.status_code == 200
+    revision = client.post(
+        f"/api/v1/knowledge/documents/{document_id}/versions",
+        files={"file": ("motor-revision.txt", io.BytesIO(b"Updated motor bearing maintenance instructions."), "text/plain")},
+    )
+    assert revision.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
+
+    purged = client.delete(f"/api/v1/knowledge/documents/{document_id}")
+    assert purged.status_code == 204
     response = client.post(
         "/api/v1/knowledge/ask",
         data={"question": "How should I inspect the motor bearing?"},
@@ -397,6 +410,21 @@ def test_original_document_can_be_downloaded_and_deleted_from_local_storage(clie
     assert downloaded.status_code == 200
     assert downloaded.content == content
     assert "pump-manual.txt" in downloaded.headers["content-disposition"]
+
+    blocked = client.delete(f"/api/v1/knowledge/documents/{document_id}")
+    assert blocked.status_code == 409
+
+    archived = client.post(
+        f"/api/v1/knowledge/documents/{document_id}/review",
+        data={"status": "archived", "note": "Withdrawn before replacement."},
+    )
+    assert archived.status_code == 200
+    revision = client.post(
+        f"/api/v1/knowledge/documents/{document_id}/versions",
+        files={"file": ("pump-manual-v2.txt", io.BytesIO(b"Updated pump maintenance manual with inspection guidance."), "text/plain")},
+    )
+    assert revision.status_code == 202
+    assert run_one_ingestion_job(monkeypatch) is True
 
     deleted = client.delete(f"/api/v1/knowledge/documents/{document_id}")
     assert deleted.status_code == 204
