@@ -51,6 +51,7 @@ def test_embedding_requests_are_batched_and_ordered(monkeypatch):
     class FakeClient:
         embeddings = FakeEmbeddings()
 
+    monkeypatch.setattr(rag_service.settings, "rag_provider", "openai")
     monkeypatch.setattr(rag_service, "_client", lambda: FakeClient())
     vectors = rag_service.create_embeddings([f"text-{i}" for i in range(130)])
     assert calls == [64, 64, 2]
@@ -176,3 +177,25 @@ def test_local_document_storage_rejects_path_outside_root(tmp_path, monkeypatch)
     outside.write_text("not a PlantPulse document")
     with pytest.raises(FileNotFoundError):
         resolve_document_path(str(outside))
+
+
+
+def test_local_embeddings_are_deterministic_normalized_and_offline(monkeypatch):
+    from app import rag_service
+    monkeypatch.setattr(rag_service.settings, "rag_provider", "local")
+    vectors = rag_service.create_embeddings(["motor bearing vibration", "motor bearing vibration", "pump pressure"])
+    assert vectors[0] == vectors[1]
+    assert len(vectors[0]) == 1536
+    assert abs(sum(value * value for value in vectors[0]) - 1.0) < 1e-9
+    assert rag_service.cosine_similarity(vectors[0], vectors[2]) < 1.0
+
+
+def test_local_rag_answer_is_extractive_and_cites_sources(monkeypatch):
+    from app import rag_service
+    monkeypatch.setattr(rag_service.settings, "rag_provider", "local")
+    answer = rag_service.answer_with_sources("How to inspect?", [
+        {"citation": "S1", "content": "Inspect the bearing housing for visible damage."},
+        {"citation": "S2", "content": "Check lubrication records against the OEM schedule."},
+    ])
+    assert "[S1]" in answer and "[S2]" in answer
+    assert "not a confirmed diagnosis" in answer
