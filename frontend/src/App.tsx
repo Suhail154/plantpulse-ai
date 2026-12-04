@@ -285,6 +285,8 @@ function CreateModal({kind,equipment,onClose,onCreated}:{kind:"equipment"|"work-
 }
 function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean}){
  const [docs,setDocs]=useState<any[]>([]);
+ const [equipment,setEquipment]=useState<Equipment[]>([]);
+ const [selectedEquipmentId,setSelectedEquipmentId]=useState("");
  const [question,setQuestion]=useState("");
  const [answer,setAnswer]=useState<any>(null);
  const [file,setFile]=useState<File|null>(null);
@@ -294,7 +296,8 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
  const [pendingJobs,setPendingJobs]=useState<string[]>([]);
  const [jobStatus,setJobStatus]=useState<Record<string,any>>({});
  async function load(){try{setDocs(await api<any[]>("/knowledge/documents"));}catch(e){setError(e instanceof Error?e.message:"Unable to load documents.");}}
- useEffect(()=>{load();},[]);
+ useEffect(()=>{load();api<Equipment[]>("/equipment").then(setEquipment).catch(()=>setEquipment([]));},[]);
+ const selectedEquipment=equipment.find(item=>item.id===selectedEquipmentId);
  async function checkJobs(){
   if(!pendingJobs.length)return;
   setBusy(true);setError("");
@@ -344,7 +347,7 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
  async function ask(){
   if(!question.trim())return;
   setBusy(true);setError("");setNotice("");setAnswer(null);
-  try{const data=new FormData();data.append("question",question);const result=await api<any>("/knowledge/ask",{method:"POST",body:data});setAnswer(result);}
+  try{const data=new FormData();data.append("question",question);if(selectedEquipment){data.append("equipment_type",selectedEquipment.equipment_type);data.append("equipment_code",selectedEquipment.equipment_code);}const result=await api<any>("/knowledge/ask",{method:"POST",body:data});setAnswer(result);}
   catch(e){setError(e instanceof Error?e.message:"Unable to ask the assistant.");}
   finally{setBusy(false);}
  }
@@ -361,9 +364,16 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
    <div className="panel p-5">
     <h3 className="font-bold flex gap-2 items-center"><CircleHelp size={17} className="text-teal-300"/>Ask PlantPulse</h3>
     <p className="text-xs muted mt-1">Local mode retrieves cited excerpts; it does not generate a confirmed diagnosis. Verify every maintenance action with qualified personnel.</p>
-    <textarea className="field mt-4" rows={4} maxLength={2000} placeholder="Ask about a maintenance procedure, component, or symptom…" value={question} onChange={e=>setQuestion(e.target.value)}/>
+    <label className="block text-xs text-slate-400 mt-4">Search for equipment
+     <select className="field mt-2" value={selectedEquipmentId} onChange={e=>setSelectedEquipmentId(e.target.value)}>
+      <option value="">All factory documents</option>
+      {equipment.map(item=><option key={item.id} value={item.id}>{item.equipment_code} — {item.name}</option>)}
+     </select>
+    </label>
+    <p className="text-[11px] muted mt-2">{selectedEquipment?"Search prioritizes this asset's current manual and compatible factory-wide documents.":"Search across current factory documents. Select an asset to narrow results."}</p>
+    <textarea className="field mt-3" rows={4} maxLength={2000} placeholder="Ask about a maintenance procedure, component, or symptom…" value={question} onChange={e=>setQuestion(e.target.value)}/>
     <button className="btn-primary mt-3 w-full" disabled={busy||!question.trim()} onClick={ask}>{busy?"Working…":"Search maintenance documents"}</button>
-    {answer&&<div className="mt-5 bg-[#0b1523] rounded-xl p-4 border border-[#29394e]"><div className="flex justify-between"><b className="text-sm">Retrieved response</b><Status value={answer.grounded?"active":"open"}/></div><p className="text-sm text-slate-300 whitespace-pre-wrap mt-3">{answer.answer}</p>{answer.citations?.length>0&&<div className="mt-4 border-t border-slate-700 pt-3"><div className="text-xs font-bold text-teal-300 mb-2">SOURCES</div>{answer.citations.map((c:any,i:number)=><div className="text-xs text-slate-400 mb-2" key={i}>[{c.citation||"S"+(i+1)}] {c.document_title||c.filename} · page {c.page_number??"—"} · {c.score_type||"retrieval score"} {c.retrieval_score}</div>)}</div>}</div>}
+    {answer&&<div className="mt-5 bg-[#0b1523] rounded-xl p-4 border border-[#29394e]"><div className="flex justify-between"><b className="text-sm">Retrieved response</b><Status value={answer.grounded?"active":"open"}/></div><p className="text-sm text-slate-300 whitespace-pre-wrap mt-3">{answer.answer}</p>{answer.citations?.length>0&&<div className="mt-4 border-t border-slate-700 pt-3"><div className="text-xs font-bold text-teal-300 mb-2">SOURCES</div>{answer.citations.map((c:any,i:number)=><div className="text-xs text-slate-400 mb-2" key={i}>[{c.citation||"S"+(i+1)}] {c.document_title||c.filename} · v{c.document_version??"—"} · {c.equipment_code||c.equipment_type||"Factory-wide"} · page {c.page_number??"—"} · {c.score_type||"retrieval score"} {c.retrieval_score}</div>)}</div>}</div>}
    </div>
   </div>
   {notice&&<p className="text-sm text-teal-300 mt-4">{notice}</p>}
