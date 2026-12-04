@@ -108,6 +108,14 @@ bash scripts/restore-postgres.sh backups/plantpulse-postgres-YYYYMMDDTHHMMSSZ.du
 
 Test restore procedures on a separate staging database regularly. Verify row counts, migrations, login, telemetry ingestion and document retrieval before reopening production traffic. A database dump is not a point-in-time recovery strategy; add WAL archiving/PITR for stricter recovery objectives.
 
+Before using a real backup, run the disposable recovery check:
+
+```bash
+bash scripts/verify-postgres-backup-restore.sh
+```
+
+It starts a temporary `pgvector/pgvector:pg16` container with test-only credentials, creates a synthetic row and vector extension, dumps the database, drops/recreates that disposable database, restores the dump and verifies the row plus extension. It never reads `.env.production` and never connects to the PlantPulse database. Docker and permission to pull the image are required. CI runs this check automatically. This verifies the backup format and basic pgvector recovery path; it does not prove that production backups are encrypted, off-host, complete across MQTT/manual volumes, or meet recovery objectives.
+
 ## 7. Authentication abuse controls
 
 The production Nginx configuration applies per-source-IP request limits to the public login and first-factory registration endpoints. Login is limited to 10 requests/minute with a burst of 5; registration is limited to 3 requests/minute with a burst of 2. Excess requests receive HTTP 429. These are conservative starting values, not a substitute for monitoring or application-level account controls. Tune them for known NAT/shared-network patterns and place the proxy behind a trusted load balancer only after configuring trusted real-IP handling; otherwise clients may share an IP budget or spoof forwarded headers if the deployment trusts them incorrectly. The development Vite server does not apply these production proxy limits.
