@@ -314,3 +314,116 @@ def test_audit_export_rejects_naive_dates_and_oversized_limit(client):
     invalid_range = client.get("/api/v1/audit-logs/export", params={"since": "2026-12-05T00:00:00Z", "until": "2026-12-04T00:00:00Z"})
     assert invalid_range.status_code == 400
     assert client.get("/api/v1/audit-logs/export", params={"limit": 10001}).status_code == 422
+
+
+
+def test_work_order_lifecycle_assignment_and_factory_isolation(client):
+    equipment_id = create_motor_and_sensor(client)
+    technician_user = client.post("/api/v1/auth/users", json={
+        "full_name": "Assigned Technician",
+        "email": "assigned-tech@test.example",
+        "password": "Strong-Assigned-Tech-Password-123!",
+        "role": "technician",
+    })
+    assert technician_user.status_code == 201
+    technician_id = technician_user.json()["user_id"]
+
+    created = client.post("/api/v1/work-orders", json={
+        "equipment_id": equipment_id,
+        "title": "Inspect motor bearing temperature",
+        "description": "Check bearing condition and lubrication history.",
+        "priority": "high",
+        "assigned_to_user_id": technician_id,
+        "due_at": "2026-12-10T12:00:00Z",
+    })
+    assert created.status_code == 201
+    order = created.json()
+    assert order["status"] == "assigned"
+    assert order["priority"] == "high"
+    assert order["assigned_to_user_id"] == technician_id
+
+    filtered = client.get("/api/v1/work-orders", params={"status": "assigned", "priority": "high"})
+    assert filtered.status_code == 200
+    assert [item["id"] for item in filtered.json()] == [order["id"]]
+
+    technician = TestClient(app)
+    login = technician.post("/api/v1/auth/token", data={
+        "username": "assigned-tech@test.example",
+        "password": "Strong-Assigned-Tech-Password-123!",
+    })
+    technician.headers["Authorization"] = "Bearer " + login.json()["access_token"]
+    started = technician.patch(f"/api/v1/work-orders/{order['id']}", json={"status": "in_progress"})
+    assert started.status_code == 200
+    assert started.json()["started_at"] is not None
+    completed = technician.patch(f"/api/v1/work-orders/{order['id']}", json={"status": "completed"})
+    assert completed.status_code == 200
+    assert completed.json()["completed_at"] is not None
+    forbidden_edit = technician.patch(f"/api/v1/work-orders/{order['id']}", json={"title": "Changed by technician"})
+    assert forbidden_edit.status_code == 403
+    technician.close()
+
+    invalid_reopen = client.patch(f"/api/v1/work-orders/{order['id']}", json={"status": "open"})
+    assert invalid_reopen.status_code == 409
+    logs = client.get("/api/v1/audit-logs").json()
+    assert any(row["action"] == "work_order.created" for row in logs)
+    assert any(row["action"] == "work_order.updated" for row in logs)
+
+    other = TestClient(app)
+    registered = other.post("/api/v1/auth/register", json={
+        "factory_name": "Work Order Other Factory",
+        "full_name": "Other Admin",
+        "email": "workorder-other@test.example",
+        "password": "Strong-Work-Order-Other-Password!",
+    })
+    other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
+    assert other.get(f"/api/v1/work-orders/{order['id']}").status_code == 404
+    assert other.patch(f"/api/v1/work-orders/{order['id']}", json={"status": "cancelled"}).status_code == 404
+    other.close()
+
+
+def test_work_order_validates_factory_owned_equipment_and_assignee(client):
+    equipment_id = create_motor_and_sensor(client)
+    other = TestClient(app)
+    registered = other.post("/api/v1/auth/register", json={
+        "factory_name": "Work Order Isolation Factory",
+        "full_name": "Isolation Admin",
+        "email": "workorder-isolation@test.example",
+        "password": "Strong-Work-Order-Isolation-Password!",
+    })
+    other.headers["Authorization"] = "Bearer " + registered.json()["access_token"]
+    assert other.post("/api/v1/work-orders", json={
+        "equipment_id": equipment_id,
+        "title": "Cross-factory equipment attempt",
+    }).status_code == 404
+    other.close()
+
+    invalid_assignee = client.post("/api/v1/work-orders", json={
+        "equipment_id": equipment_id,
+        "title": "Invalid assignee attempt",
+        "assigned_to_user_id": str(uuid.uuid4()),
+    })
+    assert invalid_assignee.status_code == 422
+
+
+def test_work_order_requires_maintenance_role_and_valid_status(client):
+    equipment_id = create_motor_and_sensor(client)
+    client.post("/api/v1/auth/users", json={
+        "full_name": "Work Order Technician",
+        "email": "workorder-tech@test.example",
+        "password": "Strong-Work-Order-Tech-Password!",
+        "role": "technician",
+    })
+    technician = TestClient(app)
+    login = technician.post("/api/v1/auth/token", data={
+        "username": "workorder-tech@test.example",
+        "password": "Strong-Work-Order-Tech-Password!",
+    })
+    technician.headers["Authorization"] = "Bearer " + login.json()["access_token"]
+    assert technician.post("/api/v1/work-orders", json={
+        "equipment_id": equipment_id, "title": "Technician cannot create"
+    }).status_code == 403
+    technician.close()
+    invalid = client.post("/api/v1/work-orders", json={
+        "equipment_id": equipment_id, "title": "Invalid priority", "priority": "urgent"
+    })
+    assert invalid.status_code == 422
