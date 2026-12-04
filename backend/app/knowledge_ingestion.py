@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import SessionLocal
 from app.models import KnowledgeChunk, KnowledgeDocument, KnowledgeIngestionJob
-from app.rag_service import create_embeddings, extract_text, split_into_chunks
+from app.rag_service import create_embeddings, extract_text_with_diagnostics, split_into_chunks
 from app.document_storage import store_document
 
 logger = logging.getLogger("plantpulse.knowledge_ingestion")
@@ -48,7 +48,7 @@ def process_next_job(db: Session) -> bool:
         job = db.get(KnowledgeIngestionJob, job_id)
         if job is None or job.raw_content is None:
             raise ValueError("The queued document payload is missing.")
-        pages = extract_text(job.filename, job.content_type, job.raw_content)
+        pages, extraction_diagnostics = extract_text_with_diagnostics(job.filename, job.content_type, job.raw_content)
         chunks = split_into_chunks(pages)
         if not chunks:
             raise ValueError("No extractable text was found in the document.")
@@ -80,6 +80,7 @@ def process_next_job(db: Session) -> bool:
                 content_sha256=job.content_sha256,
                 content_type=job.content_type,
                 storage_path=stored_path,
+                extraction_diagnostics=extraction_diagnostics,
                 equipment_type=job.equipment_type,
                 equipment_code=job.equipment_code,
                 document_series_id=previous.document_series_id if previous else uuid.uuid4(),
@@ -100,6 +101,8 @@ def process_next_job(db: Session) -> bool:
 
         if document.storage_path is None:
             document.storage_path = stored_path
+        if document.extraction_diagnostics is None:
+            document.extraction_diagnostics = extraction_diagnostics
         job.document_id = document.id
         job.status = "succeeded"
         job.raw_content = None
