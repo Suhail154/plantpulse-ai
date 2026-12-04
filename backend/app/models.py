@@ -405,6 +405,7 @@ class PreventiveMaintenancePlan(Base):
     priority: Mapped[str] = mapped_column(String(16), default="medium", nullable=False)
     interval_days: Mapped[int | None] = mapped_column(nullable=True)
     interval_runtime_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
+    runtime_sensor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sensors.id", ondelete="SET NULL"), nullable=True)
     next_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     next_due_runtime_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
     checklist: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
