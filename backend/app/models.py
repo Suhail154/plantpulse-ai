@@ -47,6 +47,7 @@ class Factory(Base):
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     slug: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    currency_code: Mapped[str] = mapped_column(String(3), nullable=False, default="INR", server_default="INR")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -233,6 +234,7 @@ class PartInventory(Base):
         UniqueConstraint("factory_id", "part_number", name="uq_part_inventory_factory_number"),
         CheckConstraint("quantity_on_hand >= 0", name="ck_part_inventory_nonnegative_stock"),
         CheckConstraint("unit_cost >= 0", name="ck_part_inventory_nonnegative_cost"),
+        CheckConstraint("reorder_level >= 0", name="ck_part_inventory_nonnegative_reorder_level"),
         Index("ix_part_inventory_factory_name", "factory_id", "name"),
     )
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -243,6 +245,7 @@ class PartInventory(Base):
     unit: Mapped[str] = mapped_column(String(24), nullable=False, default="each")
     quantity_on_hand: Mapped[float] = mapped_column(Numeric(14, 3), nullable=False, default=0)
     unit_cost: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    reorder_level: Mapped[float] = mapped_column(Numeric(14, 3), nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -263,6 +266,27 @@ class WorkOrderPartUsage(Base):
     notes: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     recorded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WorkOrderPartReservation(Base):
+    __tablename__ = "work_order_part_reservations"
+    __table_args__ = (
+        CheckConstraint("quantity_reserved > 0", name="ck_part_reservation_quantity_positive"),
+        CheckConstraint("quantity_consumed >= 0", name="ck_part_reservation_consumed_nonnegative"),
+        CheckConstraint("quantity_consumed <= quantity_reserved", name="ck_part_reservation_consumed_lte_reserved"),
+        Index("ix_part_reservations_factory_part_status", "factory_id", "part_id", "status"),
+        Index("ix_part_reservations_factory_order", "factory_id", "work_order_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    factory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("factories.id", ondelete="CASCADE"), nullable=False, index=True)
+    work_order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("work_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    part_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("part_inventory.id", ondelete="RESTRICT"), nullable=False, index=True)
+    quantity_reserved: Mapped[float] = mapped_column(Numeric(14, 3), nullable=False)
+    quantity_consumed: Mapped[float] = mapped_column(Numeric(14, 3), nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
 class WorkOrderLaborEntry(Base):
