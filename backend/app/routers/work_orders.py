@@ -79,6 +79,7 @@ def _response(order: WorkOrder) -> dict:
         "sla_resolution_due_at": order.sla_resolution_due_at,
         "sla_escalation_at": order.sla_escalation_at,
         "preventive_plan_id": str(order.preventive_plan_id) if order.preventive_plan_id else None,
+        "anomaly_event_id": str(order.anomaly_event_id) if order.anomaly_event_id else None,
         "maintenance_checklist": order.maintenance_checklist or [],
         "maintenance_checklist_completed_items": order.maintenance_checklist_completed_items or [],
         "maintenance_checklist_notes": order.maintenance_checklist_notes,
