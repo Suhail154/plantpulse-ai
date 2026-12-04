@@ -183,7 +183,15 @@ def rank_local_chunks(
     query_terms = set(_search_tokens(question))
     if not query_terms or not rows or top_k < 1:
         return []
-    documents = [_search_tokens(chunk.content) for chunk, _document in rows]
+    documents = [
+        _search_tokens(" ".join(filter(None, [
+            chunk.content,
+            getattr(document, "title", None),
+            getattr(document, "filename", None),
+            getattr(document, "equipment_type", None),
+        ])))
+        for chunk, document in rows
+    ]
     average_length = sum(map(len, documents)) / max(len(documents), 1)
     document_frequency = {
         term: sum(1 for tokens in documents if term in set(tokens))
