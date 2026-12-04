@@ -17,10 +17,11 @@ services:
 
   mqtt:
     image: eclipse-mosquitto:2
+    command: ["mosquitto", "-c", "/mosquitto/config/mosquitto.dev.conf"]
     ports:
       - "1883:1883"
     volumes:
-      - ./infrastructure/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./infrastructure/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.dev.conf:ro
       - plantpulse_mqtt_data:/mosquitto/data
     healthcheck:
       test: ["CMD-SHELL", "mosquitto_sub -h localhost -p 1883 -t '$$SYS/broker/version' -C 1 -W 3 >/dev/null 2>&1"]
