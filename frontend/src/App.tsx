@@ -202,7 +202,7 @@ function App() {
         {page==="gateways"&&<GatewaysPage/>}
         {page==="audit"&&user?.role==="factory_admin"&&<AuditPage/>}
         {page==="sla"&&user?.role==="factory_admin"&&<SLAPoliciesPage/>}
-        {page==="knowledge"&&<KnowledgePage refresh={refresh}/>}
+        {page==="knowledge"&&<KnowledgePage refresh={refresh} canManage={["factory_admin","maintenance_engineer"].includes(user?.role??"")}/>}
         {page==="notifications"&&<section><PageHeading eyebrow="ACTIVITY CENTER" title="Notifications" description={`Maintenance events and updates for your account · live stream ${streamStatus}.`} action={<div className="flex gap-2">{typeof window!=="undefined"&&"Notification" in window&&window.Notification.permission==="default"&&<button className="btn-ghost" onClick={()=>window.Notification.requestPermission()}>Enable browser alerts</button>}{unread>0&&<button className="btn-ghost" onClick={markAll}>Mark all as read</button>}</div>}/><div className="panel mt-6 divide-y divide-slate-800">{notifications.length===0?<Empty icon={<Bell/>} title="You're all caught up" text="New maintenance updates will appear here."/>:notifications.map(n=><div key={n.id} className={`p-4 flex gap-3 ${n.is_read?"opacity-60":""}`}><div className="w-9 h-9 shrink-0 rounded-xl bg-teal-400/10 text-teal-300 grid place-items-center"><Bell size={17}/></div><div className="flex-1 min-w-0"><div className="flex justify-between gap-3"><b className="text-sm">{n.title}</b><span className="text-[11px] muted whitespace-nowrap">{fmt(n.created_at)}</span></div><p className="text-sm text-slate-400 mt-1">{n.message}</p><div className="text-[10px] text-slate-600 mt-2">{n.event_type}</div></div>{!n.is_read&&<button className="text-xs text-teal-300" onClick={()=>markRead(n.id)}>Mark read</button>}</div>)}</div></section>}
       </div>
     </main>
@@ -283,13 +283,91 @@ function CreateModal({kind,equipment,onClose,onCreated}:{kind:"equipment"|"work-
  {kind==="equipment"?<div className="grid sm:grid-cols-2 gap-3">{[["equipment_code","Equipment code"],["name","Equipment name"],["manufacturer","Manufacturer"],["model_number","Model number"],["location","Location"]].map(([k,l])=><label key={k} className="text-xs text-slate-400">{l}<input className="field mt-2" required={["equipment_code","name"].includes(k)} value={(form as any)[k]} onChange={e=>change(k,e.target.value)}/></label>)}<label className="text-xs text-slate-400">Equipment type<select className="field mt-2" value={form.equipment_type} onChange={e=>change("equipment_type",e.target.value)}><option value="electric_motor">Electric motor</option><option value="pump">Pump</option></select></label></div>:<div className="space-y-3"><label className="block text-xs text-slate-400">Equipment<select className="field mt-2" required value={form.equipment_id} onChange={e=>change("equipment_id",e.target.value)}><option value="">Select equipment</option>{equipment.map(x=><option key={x.id} value={x.id}>{x.equipment_code} — {x.name}</option>)}</select></label><label className="block text-xs text-slate-400">Title<input className="field mt-2" required minLength={3} value={form.title} onChange={e=>change("title",e.target.value)}/></label><label className="block text-xs text-slate-400">Description<textarea className="field mt-2" rows={3} value={form.description} onChange={e=>change("description",e.target.value)}/></label><label className="block text-xs text-slate-400">Priority<select className="field mt-2" value={form.priority} onChange={e=>change("priority",e.target.value)}>{["low","medium","high","critical"].map(x=><option key={x}>{x}</option>)}</select></label></div>}
  {error&&<p className="text-sm text-rose-300 mt-4">{error}</p>}<div className="flex justify-end gap-2 mt-6"><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy}>{busy?"Saving…":"Save"}</button></div></form></div>;
 }
-function KnowledgePage({refresh}:{refresh:()=>void}){
- const [docs,setDocs]=useState<any[]>([]);const [question,setQuestion]=useState("");const [answer,setAnswer]=useState<any>(null);const [file,setFile]=useState<File|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState("");
+function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean}){
+ const [docs,setDocs]=useState<any[]>([]);
+ const [question,setQuestion]=useState("");
+ const [answer,setAnswer]=useState<any>(null);
+ const [file,setFile]=useState<File|null>(null);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState("");
+ const [notice,setNotice]=useState("");
+ const [pendingJobs,setPendingJobs]=useState<string[]>([]);
+ const [jobStatus,setJobStatus]=useState<Record<string,any>>({});
  async function load(){try{setDocs(await api<any[]>("/knowledge/documents"));}catch(e){setError(e instanceof Error?e.message:"Unable to load documents.");}}
  useEffect(()=>{load();},[]);
- async function upload(){if(!file)return;setBusy(true);setError("");try{const data=new FormData();data.append("file",file);const r=await api<any>("/knowledge/documents",{method:"POST",body:data});setFile(null);await load();if(r.job_id)setError("Document queued for processing. Refresh the page in a moment to see it.");}catch(e){setError(e instanceof Error?e.message:"Upload failed.");}finally{setBusy(false);}}
- async function ask(){if(!question.trim())return;setBusy(true);setError("");try{const data=new FormData();data.append("question",question);const r=await api<any>("/knowledge/ask",{method:"POST",body:data});setAnswer(r);}catch(e){setError(e instanceof Error?e.message:"Unable to ask the assistant.");}finally{setBusy(false);}}
- return <section><PageHeading eyebrow="MAINTENANCE INTELLIGENCE" title="Knowledge base" description="Ground maintenance answers in your uploaded manuals and documents."/><div className="grid xl:grid-cols-2 gap-5 mt-6"><div className="panel p-5"><h3 className="font-bold flex gap-2 items-center"><BookOpen size={17} className="text-teal-300"/>Equipment documents</h3><p className="text-xs muted mt-1">PDF, TXT or Markdown · Max size configured by your API</p><div className="mt-4 flex flex-wrap gap-2"><input type="file" accept=".pdf,.txt,.md" className="field flex-1 min-w-0 text-xs" onChange={e=>setFile(e.target.files?.[0]||null)}/><button className="btn-primary" disabled={!file||busy} onClick={upload}>Upload</button></div>{docs.length===0?<Empty icon={<BookOpen/>} title="No manuals uploaded" text="Upload OEM manuals and maintenance procedures."/>:<div className="mt-5 space-y-3">{docs.map(d=><div key={d.id} className="flex items-center gap-3 border-b border-slate-800 pb-3"><div className="bg-sky-400/10 text-sky-300 p-2 rounded-lg"><BookOpen size={16}/></div><div className="min-w-0 flex-1"><div className="text-sm font-semibold truncate">{d.title}</div><div className="text-xs muted">{d.filename} · v{d.version_number} · {d.chunks_created} chunks</div></div><Status value={d.is_current?"active":"archived"}/></div>)}</div>}</div>
- <div className="panel p-5"><h3 className="font-bold flex gap-2 items-center"><CircleHelp size={17} className="text-teal-300"/>Ask PlantPulse AI</h3><p className="text-xs muted mt-1">Answers are limited to retrieved source material and should be verified by qualified personnel.</p><textarea className="field mt-4" rows={4} placeholder="Describe a symptom or ask about a maintenance procedure…" value={question} onChange={e=>setQuestion(e.target.value)}/><button className="btn-primary mt-3 w-full" disabled={busy||!question.trim()} onClick={ask}>{busy?"Working…":"Ask maintenance assistant"}</button>{answer&&<div className="mt-5 bg-[#0b1523] rounded-xl p-4 border border-[#29394e]"><div className="flex justify-between"><b className="text-sm">Assistant response</b><Status value={answer.grounded?"active":"open"}/></div><p className="text-sm text-slate-300 whitespace-pre-wrap mt-3">{answer.answer}</p>{answer.citations?.length>0&&<div className="mt-4 border-t border-slate-700 pt-3"><div className="text-xs font-bold text-teal-300 mb-2">SOURCES</div>{answer.citations.map((c:any,i:number)=><div className="text-xs text-slate-400 mb-2" key={i}>[{i+1}] {c.title||c.filename} · page {c.page_number??"—"}</div>)}</div>}</div>}</div></div>{error&&<p className="text-sm text-amber-300 mt-4">{error}</p>}</section>;
+ async function checkJobs(){
+  if(!pendingJobs.length)return;
+  setBusy(true);setError("");
+  try{
+   const results=await Promise.all(pendingJobs.map(async id=>({id,...await api<any>("/knowledge/ingestion-jobs/"+id)})));
+   const updates:Record<string,any>={...jobStatus};
+   for(const item of results)updates[item.id]=item;
+   setJobStatus(updates);
+   const remaining=results.filter(x=>["queued","processing"].includes(x.status)).map(x=>x.id);
+   setPendingJobs(remaining);
+   if(results.some(x=>x.status==="succeeded")){setNotice("Document processing completed. Your manual is available in the library.");await load();refresh();}
+   const failed=results.filter(x=>x.status==="failed");
+   if(failed.length)setError(failed.map(x=>x.error||"Document processing failed.").join(" · "));
+  }catch(e){setError(e instanceof Error?e.message:"Unable to check ingestion status.");}
+  finally{setBusy(false);}
+ }
+ async function upload(){
+  if(!file)return;
+  setBusy(true);setError("");setNotice("");
+  try{
+   const data=new FormData();data.append("file",file);
+   const result=await api<any>("/knowledge/documents",{method:"POST",body:data});
+   setFile(null);
+   if(result.job_id){setPendingJobs(current=>current.includes(result.job_id)?current:[...current,result.job_id]);setJobStatus(current=>({...current,[result.job_id]:{status:result.status}}));setNotice("Upload accepted. Check processing status to see when it becomes available.");}
+   else{setNotice(result.duplicate?"This document is already in your library.":"Document is already processed.");await load();}
+  }catch(e){setError(e instanceof Error?e.message:"Upload failed.");}
+  finally{setBusy(false);}
+ }
+ async function download(doc:any){
+  setBusy(true);setError("");
+  try{
+   const base=(import.meta.env.VITE_API_URL||"http://localhost:8000/api/v1").replace(/\/$/,"");
+   const response=await fetch(base+"/knowledge/documents/"+doc.id+"/download",{headers:{Authorization:"Bearer "+(getToken()||"")}});
+   if(!response.ok){const payload=await response.json().catch(()=>({}));throw new Error(payload.detail||"Unable to download document.");}
+   const blob=await response.blob();const url=URL.createObjectURL(blob);const anchor=document.createElement("a");
+   anchor.href=url;anchor.download=doc.filename||"maintenance-document";document.body.appendChild(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url);
+  }catch(e){setError(e instanceof Error?e.message:"Download failed.");}
+  finally{setBusy(false);}
+ }
+ async function remove(doc:any){
+  if(!window.confirm("Delete this document and its stored original? This cannot be undone."))return;
+  setBusy(true);setError("");setNotice("");
+  try{await api("/knowledge/documents/"+doc.id,{method:"DELETE"});setDocs(current=>current.filter(item=>item.id!==doc.id));setNotice("Document deleted.");}
+  catch(e){setError(e instanceof Error?e.message:"Unable to delete document.");}
+  finally{setBusy(false);}
+ }
+ async function ask(){
+  if(!question.trim())return;
+  setBusy(true);setError("");setNotice("");setAnswer(null);
+  try{const data=new FormData();data.append("question",question);const result=await api<any>("/knowledge/ask",{method:"POST",body:data});setAnswer(result);}
+  catch(e){setError(e instanceof Error?e.message:"Unable to ask the assistant.");}
+  finally{setBusy(false);}
+ }
+ return <section>
+  <PageHeading eyebrow="MAINTENANCE INTELLIGENCE" title="Knowledge base" description="Manage factory manuals stored locally and ask questions grounded in their contents."/>
+  <div className="grid xl:grid-cols-2 gap-5 mt-6">
+   <div className="panel p-5">
+    <div className="flex items-center justify-between gap-3"><h3 className="font-bold flex gap-2 items-center"><BookOpen size={17} className="text-teal-300"/>Equipment documents</h3><button className="btn-ghost text-xs" onClick={load} disabled={busy}>Refresh library</button></div>
+    <p className="text-xs muted mt-1">PDF, TXT or Markdown · stored in your local persistent volume · no cloud storage charges</p>
+    {canManage&&<div className="mt-4 flex flex-wrap gap-2"><input type="file" accept=".pdf,.txt,.md" className="field flex-1 min-w-0 text-xs" onChange={e=>setFile(e.target.files?.[0]||null)}/><button className="btn-primary" disabled={!file||busy} onClick={upload}>Upload manual</button></div>}
+    {pendingJobs.length>0&&<div className="mt-4 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3"><div className="text-sm font-semibold">Documents processing</div><p className="text-xs muted mt-1">{pendingJobs.length} ingestion job(s) are still queued or running.</p><button className="btn-ghost text-xs mt-2" disabled={busy} onClick={checkJobs}>{busy?"Checking…":"Check processing status"}</button>{Object.entries(jobStatus).map(([id,status]:[string,any])=><div key={id} className="text-xs muted mt-2">{id.slice(0,8)} · {status.status}{status.error?" · "+status.error:""}</div>)}</div>}
+    {docs.length===0?<Empty icon={<BookOpen/>} title="No manuals uploaded" text="Upload OEM manuals and maintenance procedures to build your factory knowledge base."/>:<div className="mt-5 space-y-3">{docs.map(d=><div key={d.id} className="flex flex-wrap items-center gap-3 border-b border-slate-800 pb-3"><div className="bg-sky-400/10 text-sky-300 p-2 rounded-lg"><BookOpen size={16}/></div><div className="min-w-0 flex-1"><div className="text-sm font-semibold truncate">{d.title}</div><div className="text-xs muted">{d.filename} · v{d.version_number} · {d.chunks_created} chunks</div><div className="text-[11px] text-slate-500 mt-1">{d.equipment_code||d.equipment_type||"Factory-wide"} · {fmt(d.uploaded_at)}</div></div><Status value={d.is_current?"active":"archived"}/><button className="btn-ghost text-xs" disabled={busy} onClick={()=>download(d)}>Download</button>{canManage&&<button className="text-xs text-rose-300 px-2 py-1" disabled={busy} onClick={()=>remove(d)}>Delete</button>}</div>)}</div>}
+   </div>
+   <div className="panel p-5">
+    <h3 className="font-bold flex gap-2 items-center"><CircleHelp size={17} className="text-teal-300"/>Ask PlantPulse</h3>
+    <p className="text-xs muted mt-1">Local mode retrieves cited excerpts; it does not generate a confirmed diagnosis. Verify every maintenance action with qualified personnel.</p>
+    <textarea className="field mt-4" rows={4} maxLength={2000} placeholder="Ask about a maintenance procedure, component, or symptom…" value={question} onChange={e=>setQuestion(e.target.value)}/>
+    <button className="btn-primary mt-3 w-full" disabled={busy||!question.trim()} onClick={ask}>{busy?"Working…":"Search maintenance documents"}</button>
+    {answer&&<div className="mt-5 bg-[#0b1523] rounded-xl p-4 border border-[#29394e]"><div className="flex justify-between"><b className="text-sm">Retrieved response</b><Status value={answer.grounded?"active":"open"}/></div><p className="text-sm text-slate-300 whitespace-pre-wrap mt-3">{answer.answer}</p>{answer.citations?.length>0&&<div className="mt-4 border-t border-slate-700 pt-3"><div className="text-xs font-bold text-teal-300 mb-2">SOURCES</div>{answer.citations.map((c:any,i:number)=><div className="text-xs text-slate-400 mb-2" key={i}>[{c.citation||"S"+(i+1)}] {c.document_title||c.filename} · page {c.page_number??"—"} · similarity {c.similarity}</div>)}</div>}</div>}
+   </div>
+  </div>
+  {notice&&<p className="text-sm text-teal-300 mt-4">{notice}</p>}
+  {error&&<p className="text-sm text-rose-300 mt-4">{error}</p>}
+ </section>;
 }
 export default App;
