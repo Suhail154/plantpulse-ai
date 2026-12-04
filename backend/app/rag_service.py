@@ -10,15 +10,56 @@ from pypdf import PdfReader
 from app.config import settings
 
 
+def _ocr_pdf_pages(raw: bytes, page_indexes: list[int]) -> list[tuple[int, str]]:
+    """OCR selected zero-based PDF page indexes with strict page and resolution limits."""
+    try:
+        import pypdfium2 as pdfium
+        import pytesseract
+    except ImportError as exc:
+        raise RuntimeError("PDF OCR dependencies are unavailable in this runtime.") from exc
+
+    document = pdfium.PdfDocument(raw)
+    results = []
+    try:
+        for index in page_indexes:
+            if index >= settings.rag_ocr_max_pages:
+                continue
+            page = document[index]
+            bitmap = page.render(scale=settings.rag_ocr_dpi / 72)
+            try:
+                extracted = pytesseract.image_to_string(
+                    bitmap.to_pil(),
+                    lang=settings.rag_ocr_language,
+                ).strip()
+            finally:
+                if hasattr(bitmap, "close"):
+                    bitmap.close()
+                if hasattr(page, "close"):
+                    page.close()
+            if extracted:
+                results.append((index + 1, extracted))
+    except Exception as exc:
+        raise RuntimeError(f"PDF OCR failed: {type(exc).__name__}") from exc
+    finally:
+        if hasattr(document, "close"):
+            document.close()
+    return results
+
+
 def extract_text(filename: str, content_type: str, raw: bytes) -> list[tuple[int | None, str]]:
     if filename.lower().endswith(".pdf") or content_type == "application/pdf":
         reader = PdfReader(BytesIO(raw))
         pages = []
-        for number, page in enumerate(reader.pages, start=1):
+        empty_page_indexes = []
+        for index, page in enumerate(reader.pages):
             text = (page.extract_text() or "").strip()
             if text:
-                pages.append((number, text))
-        return pages
+                pages.append((index + 1, text))
+            elif settings.rag_ocr_enabled and index < settings.rag_ocr_max_pages:
+                empty_page_indexes.append(index)
+        if empty_page_indexes:
+            pages.extend(_ocr_pdf_pages(raw, empty_page_indexes))
+        return sorted(pages, key=lambda item: item[0])
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
