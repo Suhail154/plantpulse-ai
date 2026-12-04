@@ -108,7 +108,11 @@ bash scripts/restore-postgres.sh backups/plantpulse-postgres-YYYYMMDDTHHMMSSZ.du
 
 Test restore procedures on a separate staging database regularly. Verify row counts, migrations, login, telemetry ingestion and document retrieval before reopening production traffic. A database dump is not a point-in-time recovery strategy; add WAL archiving/PITR for stricter recovery objectives.
 
-## 7. Operations checklist
+## 7. Authentication abuse controls
+
+The production Nginx configuration applies per-source-IP request limits to the public login and first-factory registration endpoints. Login is limited to 10 requests/minute with a burst of 5; registration is limited to 3 requests/minute with a burst of 2. Excess requests receive HTTP 429. These are conservative starting values, not a substitute for monitoring or application-level account controls. Tune them for known NAT/shared-network patterns and place the proxy behind a trusted load balancer only after configuring trusted real-IP handling; otherwise clients may share an IP budget or spoof forwarded headers if the deployment trusts them incorrectly. The development Vite server does not apply these production proxy limits.
+
+## 8. Operations checklist
 
 - Monitor disk capacity, PostgreSQL health, MQTT persistence, worker logs, certificate expiry and backup completion.
 - Rotate JWT, database, SMTP, broker and device credentials under a documented change process.
