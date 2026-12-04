@@ -10,6 +10,8 @@ from app.routers.auth import router as auth_router
 from app.routers.audit import router as audit_router
 from app.routers.devices import router as devices_router
 from app.routers.work_orders import router as work_orders_router
+from app.routers.downtime import router as downtime_router
+from app.routers.analytics import router as analytics_router
 
 if settings.app_env == "production" and (
     len(settings.jwt_secret_key) < 32
@@ -42,3 +44,5 @@ app.include_router(auth_router, prefix=settings.api_v1_prefix)
 app.include_router(audit_router, prefix=settings.api_v1_prefix)
 app.include_router(devices_router, prefix=settings.api_v1_prefix)
 app.include_router(work_orders_router, prefix=settings.api_v1_prefix)
+app.include_router(downtime_router, prefix=settings.api_v1_prefix)
+app.include_router(analytics_router, prefix=settings.api_v1_prefix)
