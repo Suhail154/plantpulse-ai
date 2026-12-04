@@ -5,21 +5,17 @@ services:
       POSTGRES_DB: plantpulse
       POSTGRES_USER: plantpulse
       POSTGRES_PASSWORD: plantpulse_dev_password
-    ports:
-      - "5432:5432"
-    volumes:
-      - plantpulse_postgres_data:/var/lib/postgresql/data
+    ports: ["5432:5432"]
+    volumes: [plantpulse_postgres_data:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U plantpulse -d plantpulse"]
       interval: 5s
       timeout: 5s
       retries: 10
-
   mqtt:
     image: eclipse-mosquitto:2
     command: ["mosquitto", "-c", "/mosquitto/config/mosquitto.dev.conf"]
-    ports:
-      - "1883:1883"
+    ports: ["1883:1883"]
     volumes:
       - ./infrastructure/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.dev.conf:ro
       - plantpulse_mqtt_data:/mosquitto/data
@@ -28,30 +24,12 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-
-  opcua-gateway:
-    build: ./backend
-    command: ["python", "-m", "app.opcua_worker"]
-    profiles: ["opcua"]
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql+psycopg://plantpulse:plantpulse_dev_password@db:5432/plantpulse
-    volumes:
-      - ./secrets/opcua:/run/plantpulse-opcua:ro
-    depends_on:
-      db:
-        condition: service_healthy
-      api:
-        condition: service_healthy
-    restart: unless-stopped
-
   api:
     build: ./backend
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://plantpulse:plantpulse_dev_password@db:5432/plantpulse
-    ports:
-      - "8000:8000"
+    ports: ["8000:8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
       interval: 10s
@@ -60,7 +38,19 @@ services:
     depends_on:
       db:
         condition: service_healthy
-
+  frontend:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    environment:
+      VITE_API_URL: http://localhost:8000/api/v1
+    ports: ["5173:5173"]
+    volumes:
+      - ./frontend:/app
+      - plantpulse_frontend_node_modules:/app/node_modules
+    depends_on:
+      api:
+        condition: service_healthy
   knowledge-ingestion-worker:
     build: ./backend
     command: ["python", "-m", "app.knowledge_ingestion"]
@@ -68,12 +58,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://plantpulse:plantpulse_dev_password@db:5432/plantpulse
     depends_on:
-      db:
-        condition: service_healthy
-      api:
-        condition: service_healthy
+      db: { condition: service_healthy }
+      api: { condition: service_healthy }
     restart: unless-stopped
-
   preventive-maintenance-worker:
     build: ./backend
     command: ["python", "-m", "app.preventive_worker"]
@@ -81,12 +68,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://plantpulse:plantpulse_dev_password@db:5432/plantpulse
     depends_on:
-      db:
-        condition: service_healthy
-      api:
-        condition: service_healthy
+      db: { condition: service_healthy }
+      api: { condition: service_healthy }
     restart: unless-stopped
-
   overdue-work-order-worker:
     build: ./backend
     command: ["python", "-m", "app.overdue_worker"]
@@ -94,12 +78,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://plantpulse:plantpulse_dev_password@db:5432/plantpulse
     depends_on:
-      db:
-        condition: service_healthy
-      api:
-        condition: service_healthy
+      db: { condition: service_healthy }
+      api: { condition: service_healthy }
     restart: unless-stopped
-
   sla-worker:
     build: ./backend
     command: ["python", "-m", "app.sla_worker"]
@@ -107,12 +88,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://plantpulse:plantpulse_dev_password@db:5432/plantpulse
     depends_on:
-      db:
-        condition: service_healthy
-      api:
-        condition: service_healthy
+      db: { condition: service_healthy }
+      api: { condition: service_healthy }
     restart: unless-stopped
-
   email-delivery-worker:
     build: ./backend
     command: ["python", "-m", "app.email_worker"]
@@ -120,12 +98,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://plantpulse:plantpulse_dev_password@db:5432/plantpulse
     depends_on:
-      db:
-        condition: service_healthy
-      api:
-        condition: service_healthy
+      db: { condition: service_healthy }
+      api: { condition: service_healthy }
     restart: unless-stopped
-
   telemetry-ingestor:
     build: ./backend
     command: ["python", "-m", "app.mqtt_worker"]
@@ -134,12 +109,10 @@ services:
       DATABASE_URL: postgresql+psycopg://plantpulse:plantpulse_dev_password@db:5432/plantpulse
       MQTT_HOST: mqtt
     depends_on:
-      db:
-        condition: service_healthy
-      mqtt:
-        condition: service_healthy
+      db: { condition: service_healthy }
+      mqtt: { condition: service_healthy }
     restart: unless-stopped
-
 volumes:
   plantpulse_postgres_data:
   plantpulse_mqtt_data:
+  plantpulse_frontend_node_modules:
