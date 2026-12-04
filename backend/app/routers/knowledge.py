@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.audit import record_audit
-from app.models import KnowledgeChunk, KnowledgeDocument, KnowledgeIngestionJob, User
+from app.models import Equipment, KnowledgeChunk, KnowledgeDocument, KnowledgeIngestionJob, User
 from app.routers.auth import get_current_user, require_knowledge_editor
 from app.document_storage import delete_document_file, resolve_document_path
 from fastapi.responses import FileResponse
@@ -41,6 +41,21 @@ async def upload_knowledge_document(
     filename = file.filename or "uploaded-document"
     if not (filename.lower().endswith(".pdf") or filename.lower().endswith(".txt") or filename.lower().endswith(".md")):
         raise HTTPException(status_code=415, detail="Only PDF, TXT, and Markdown documents are supported.")
+
+    if equipment_code:
+        asset = db.scalar(
+            select(Equipment).where(
+                Equipment.equipment_code == equipment_code,
+                Equipment.factory_id == user.factory_id,
+            )
+        )
+        if asset is None:
+            raise HTTPException(status_code=404, detail="Selected equipment was not found in this factory.")
+        if equipment_type and equipment_type != asset.equipment_type.value:
+            raise HTTPException(status_code=422, detail="Equipment type does not match the selected equipment code.")
+        equipment_type = asset.equipment_type.value
+    elif equipment_type and equipment_type not in {"electric_motor", "pump"}:
+        raise HTTPException(status_code=422, detail="Unsupported equipment type.")
 
     digest = content_hash(raw)
     existing = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.content_sha256 == digest, KnowledgeDocument.factory_id == user.factory_id))
