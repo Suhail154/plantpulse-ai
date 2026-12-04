@@ -74,7 +74,7 @@ function App() {
   const [equipment,setEquipment]=useState<Equipment[]>([]); const [orders,setOrders]=useState<WorkOrder[]>([]);
   const [overview,setOverview]=useState<Overview|null>(null); const [notifications,setNotifications]=useState<Notification[]>([]);
   const [anomalies,setAnomalies]=useState<any[]>([]); const [plans,setPlans]=useState<any[]>([]); const [selectedEquipment,setSelectedEquipment]=useState<Equipment|null>(null); const [selectedOrder,setSelectedOrder]=useState<WorkOrder|null>(null);
-  const [unread,setUnread]=useState(0); const [loading,setLoading]=useState(true); const [error,setError]=useState("");
+  const [unread,setUnread]=useState(0); const [streamStatus,setStreamStatus]=useState<"connecting"|"connected"|"reconnecting"|"offline">("offline"); const [loading,setLoading]=useState(true); const [error,setError]=useState("");
   const [modal,setModal]=useState<"equipment"|"work-order"|null>(null); const [search,setSearch]=useState("");
   const [mobileMenu,setMobileMenu]=useState(false);
   async function load() {
@@ -90,6 +90,56 @@ function App() {
     finally {setLoading(false);}
   }
   useEffect(()=>{ if(getToken()) load(); else setLoading(false); },[]);
+
+  useEffect(()=>{
+    if(!user?.user_id) { setStreamStatus("offline"); return; }
+    let stopped=false;
+    let socket:WebSocket|null=null;
+    let retryTimer:number|undefined;
+    let retryDelay=1000;
+    let lastEventAt=new Date(Date.now()-30000).toISOString();
+    const apiBase=(import.meta.env.VITE_API_URL||"http://localhost:8000/api/v1").replace(/\/$/,"");
+    const streamUrl=apiBase.replace(/^http:/,"ws:").replace(/^https:/,"wss:")+"/notifications/stream";
+    const connect=()=>{
+      if(stopped||!getToken()) return;
+      setStreamStatus(retryDelay===1000?"connecting":"reconnecting");
+      socket=new WebSocket(streamUrl);
+      socket.onopen=()=>{
+        const token=getToken();
+        if(!token){socket?.close(4401,"Signed out");return;}
+        socket?.send(JSON.stringify({access_token:token,since:lastEventAt}));
+      };
+      socket.onmessage=(event)=>{
+        try{
+          const message=JSON.parse(event.data);
+          if(message.type==="ready"){setStreamStatus("connected");retryDelay=1000;return;}
+          if(message.type==="notification"&&message.data){
+            const item=message.data as Notification;
+            lastEventAt=item.created_at;
+            setNotifications(current=>[item,...current.filter(existing=>existing.id!==item.id)].slice(0,100));
+            if(!item.is_read) setUnread(count=>count+1);
+            if(window.Notification&&window.Notification.permission==="granted"){
+              new window.Notification(item.title,{body:item.message});
+            }
+          }
+        }catch{/* Ignore malformed frames and keep the stream alive. */}
+      };
+      socket.onerror=()=>socket?.close();
+      socket.onclose=()=>{
+        if(stopped)return;
+        setStreamStatus("reconnecting");
+        retryTimer=window.setTimeout(connect,retryDelay);
+        retryDelay=Math.min(retryDelay*2,30000);
+      };
+    };
+    connect();
+    return ()=>{
+      stopped=true;
+      if(retryTimer!==undefined)window.clearTimeout(retryTimer);
+      socket?.close(1000,"Workspace closed");
+    };
+  },[user?.user_id]);
+
   async function refresh(){await load();}
   async function markRead(id:string){try{await api(`/notifications/${id}/read`,{method:"POST"});await refresh();}catch(e){setError(e instanceof Error?e.message:"Unable to update notification.");}}
   async function markAll(){try{await api("/notifications/read-all",{method:"POST"});await refresh();}catch(e){setError(e instanceof Error?e.message:"Unable to update notifications.");}}
@@ -110,7 +160,7 @@ function App() {
     <main className="flex-1 min-w-0">
       <header className="h-[76px] border-b border-[#1d2a3b] flex items-center justify-between px-8 content-wrap">
         <div className="flex items-center gap-3"><div className="hidden mobile-nav"><button className="btn-ghost" onClick={()=>setMobileMenu(!mobileMenu)}><Menu size={18}/></button></div><div><div className="text-xs muted">Factory workspace / <span className="text-slate-300">{activeNav?.label}</span></div><h1 className="font-bold text-xl mt-0.5" style={{fontFamily:"Manrope"}}>{page==="overview"?"Operations overview":activeNav?.label}</h1></div></div>
-        <div className="flex items-center gap-3"><div className="hidden md:flex items-center gap-2 text-xs text-slate-500 border border-[#26364a] rounded-lg px-3 py-2"><span className="w-2 h-2 rounded-full bg-emerald-400"/>{user?.email}</div><button className="relative btn-ghost" onClick={()=>setPage("notifications")}><Bell size={17}/>{unread>0&&<span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-teal-400 text-[#06201e] text-[10px] grid place-items-center">{unread>9?"9+":unread}</span>}</button><div className="w-9 h-9 rounded-full bg-[#19374a] border border-[#2a5360] text-teal-200 grid place-items-center font-bold">{user?.full_name?.[0]?.toUpperCase()}</div></div>
+        <div className="flex items-center gap-3"><div className="hidden md:flex items-center gap-2 text-xs text-slate-500 border border-[#26364a] rounded-lg px-3 py-2"><span className={`w-2 h-2 rounded-full ${streamStatus==="connected"?"bg-emerald-400":streamStatus==="reconnecting"||streamStatus==="connecting"?"bg-amber-400":"bg-slate-500"}`}/>{user?.email}<span className="text-slate-600">· {streamStatus}</span></div><button className="relative btn-ghost" onClick={()=>setPage("notifications")}><Bell size={17}/>{unread>0&&<span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-teal-400 text-[#06201e] text-[10px] grid place-items-center">{unread>9?"9+":unread}</span>}</button><div className="w-9 h-9 rounded-full bg-[#19374a] border border-[#2a5360] text-teal-200 grid place-items-center font-bold">{user?.full_name?.[0]?.toUpperCase()}</div></div>
       </header>
       {mobileMenu&&<div className="mobile-nav p-3 border-b border-slate-800 gap-2 flex-wrap">{nav.filter(item=>!["team","audit","sla"].includes(item.key)||user?.role==="factory_admin").map(n=><button key={n.key} onClick={()=>{setPage(n.key);setMobileMenu(false)}} className="btn-ghost text-xs">{n.label}</button>)}</div>}
       <div className="p-8 content-wrap max-w-[1600px] mx-auto">
@@ -128,7 +178,7 @@ function App() {
         {page==="audit"&&user?.role==="factory_admin"&&<AuditPage/>}
         {page==="sla"&&user?.role==="factory_admin"&&<SLAPoliciesPage/>}
         {page==="knowledge"&&<KnowledgePage refresh={refresh}/>}
-        {page==="notifications"&&<section><PageHeading eyebrow="ACTIVITY CENTER" title="Notifications" description="Maintenance events and updates for your account." action={unread>0?<button className="btn-ghost" onClick={markAll}>Mark all as read</button>:null}/><div className="panel mt-6 divide-y divide-slate-800">{notifications.length===0?<Empty icon={<Bell/>} title="You're all caught up" text="New maintenance updates will appear here."/>:notifications.map(n=><div key={n.id} className={`p-4 flex gap-3 ${n.is_read?"opacity-60":""}`}><div className="w-9 h-9 shrink-0 rounded-xl bg-teal-400/10 text-teal-300 grid place-items-center"><Bell size={17}/></div><div className="flex-1 min-w-0"><div className="flex justify-between gap-3"><b className="text-sm">{n.title}</b><span className="text-[11px] muted whitespace-nowrap">{fmt(n.created_at)}</span></div><p className="text-sm text-slate-400 mt-1">{n.message}</p><div className="text-[10px] text-slate-600 mt-2">{n.event_type}</div></div>{!n.is_read&&<button className="text-xs text-teal-300" onClick={()=>markRead(n.id)}>Mark read</button>}</div>)}</div></section>}
+        {page==="notifications"&&<section><PageHeading eyebrow="ACTIVITY CENTER" title="Notifications" description={`Maintenance events and updates for your account · live stream ${streamStatus}.`} action={unread>0?<button className="btn-ghost" onClick={markAll}>Mark all as read</button>:null}/><div className="panel mt-6 divide-y divide-slate-800">{notifications.length===0?<Empty icon={<Bell/>} title="You're all caught up" text="New maintenance updates will appear here."/>:notifications.map(n=><div key={n.id} className={`p-4 flex gap-3 ${n.is_read?"opacity-60":""}`}><div className="w-9 h-9 shrink-0 rounded-xl bg-teal-400/10 text-teal-300 grid place-items-center"><Bell size={17}/></div><div className="flex-1 min-w-0"><div className="flex justify-between gap-3"><b className="text-sm">{n.title}</b><span className="text-[11px] muted whitespace-nowrap">{fmt(n.created_at)}</span></div><p className="text-sm text-slate-400 mt-1">{n.message}</p><div className="text-[10px] text-slate-600 mt-2">{n.event_type}</div></div>{!n.is_read&&<button className="text-xs text-teal-300" onClick={()=>markRead(n.id)}>Mark read</button>}</div>)}</div></section>}
       </div>
     </main>
     {modal&&<CreateModal kind={modal} equipment={equipment} onClose={()=>setModal(null)} onCreated={refresh}/>}
