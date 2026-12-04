@@ -46,7 +46,7 @@ def test_calendar_plan_generates_one_work_order_and_advances_due_date():
         assert orders[0].maintenance_checklist == ["Inspect coupling", "Check bearing temperature"]
         assert orders[0].due_at is not None
         assert len(runs) == 1
-        assert plan.next_due_at > now
+        assert plan.next_due_at.replace(tzinfo=timezone.utc) > now
 
     Base.metadata.drop_all(bind=engine)
     engine.dispose()
