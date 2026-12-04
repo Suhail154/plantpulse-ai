@@ -97,6 +97,12 @@ def persist_message(topic: str, payload: dict, source: str = "mqtt") -> bool:
         if sensor_record is None:
             raise ValueError(f"unknown or unprovisioned device: {sensor_code}")
         sensor, factory_id, device = sensor_record
+        if device.expires_at is not None:
+            expiry = device.expires_at
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=timezone.utc)
+            if expiry <= datetime.now(timezone.utc):
+                raise ValueError("device credential has expired; rotate device credentials")
         verify_device_signature(sensor_code, payload, device.public_key_pem)
         if unit != sensor.unit:
             raise ValueError(f"unit mismatch: expected {sensor.unit}, received {unit}")
