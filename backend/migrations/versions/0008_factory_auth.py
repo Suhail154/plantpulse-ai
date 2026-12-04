@@ -93,19 +93,7 @@ def upgrade():
 
 
 def downgrade():
-    bind = op.get_bind()
-    inspector = sa.inspect(bind)
-    for table in ("knowledge_ingestion_jobs", "knowledge_documents"):
-        if inspector.has_table(table):
-            columns = {column["name"] for column in inspector.get_columns(table)}
-            if "factory_id" in columns:
-                op.drop_index(f"ix_{table}_factory_id", table_name=table)
-                op.drop_constraint(f"fk_{table}_factory_id", table, type_="foreignkey")
-                op.drop_column(table, "factory_id")
-    if inspector.has_table("users"):
-        op.drop_index("ix_users_email", table_name="users")
-        op.drop_index("ix_users_factory_id", table_name="users")
-        op.drop_table("users")
-    if inspector.has_table("factories"):
-        op.drop_index("ix_factories_slug", table_name="factories")
-        op.drop_table("factories")
+    raise RuntimeError(
+        "Factory isolation contains tenant assignments. Use a reviewed data migration "
+        "to downgrade; this migration intentionally refuses to drop tenant boundaries."
+    )
