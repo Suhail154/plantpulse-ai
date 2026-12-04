@@ -603,7 +603,8 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M5.3.1 — recipient-private in-app notifications for work-order assignment and status changes
 - [x] M5.3.2 — scheduled overdue-work-order notifications with database-enforced idempotency
 - [x] M5.4.1 — factory-scoped spare-parts inventory, stock adjustments, work-order parts consumption, labor entries, and cost summaries
-- [ ] M5.4.2 — purchase orders, suppliers, stock reservations/replenishment, cost currency settings, SLA tiers, and external delivery
+- [x] M5.4.2 — factory-scoped suppliers, draft/place/cancel purchase orders, partial receiving, and weighted-average inventory cost updates
+- [ ] M5.4.3 — stock reservations/replenishment alerts, currency settings, SLA tiers, and external delivery
 
 ## Safety
 
@@ -644,3 +645,17 @@ All records are factory-scoped and audited. Technicians can record parts/labor o
 The cost endpoint returns no currency code because factory currency configuration is not yet implemented. Use a consistent configured currency for all entered rates and part costs; the application does not perform currency conversion. Part unit costs and labor rates are historical snapshots, so later catalog/rate changes do not rewrite completed cost records.
 
 This increment is not a full inventory system: supplier/purchase-order management, stock reservations, reorder thresholds, multi-location bins, returns/part-usage reversals, and approval workflows remain future work.
+
+
+## M5.4.2 — Suppliers and purchase orders
+
+- `POST /api/v1/suppliers` and `GET /api/v1/suppliers` manage the caller's factory supplier list.
+- `POST /api/v1/purchase-orders` creates a draft order with one or more inventory parts, ordered quantities, and quoted unit costs.
+- `GET /api/v1/purchase-orders` and `GET /api/v1/purchase-orders/{purchase_order_id}` list and inspect purchase orders.
+- `POST /api/v1/purchase-orders/{purchase_order_id}/place` moves a draft to ordered.
+- `POST /api/v1/purchase-orders/{purchase_order_id}/receive` records one or more partial/full receipts. Received quantities increase stock; over-receipt is rejected. Repeated receipts are allowed only for the remaining quantity.
+- `POST /api/v1/purchase-orders/{purchase_order_id}/cancel` cancels draft, ordered, or partially received orders. Previously received stock remains in inventory.
+
+Receiving is transactional and locks the purchase order, lines, and inventory rows on PostgreSQL. The part's current unit cost is recalculated using a weighted average of existing stock value and newly received stock value. Purchase-order quoted unit costs remain on their lines for audit. All purchasing records are factory-scoped and audited. Supplier management and purchase orders require a factory admin or maintenance engineer.
+
+This is a basic purchasing workflow, not an accounts-payable system: it does not send supplier emails, integrate with an ERP, match invoices, process payments, or manage tax/freight/foreign exchange.
