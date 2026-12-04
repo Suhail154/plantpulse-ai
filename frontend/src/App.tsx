@@ -319,6 +319,7 @@ function KnowledgePage({refresh,canManage}:{refresh:()=>void;canManage:boolean})
   setBusy(true);setError("");setNotice("");
   try{
    const data=new FormData();data.append("file",file);
+   if(selectedEquipment){data.append("equipment_type",selectedEquipment.equipment_type);data.append("equipment_code",selectedEquipment.equipment_code);data.append("title",selectedEquipment.equipment_code+" maintenance document");}
    const result=await api<any>("/knowledge/documents",{method:"POST",body:data});
    setFile(null);
    if(result.job_id){setPendingJobs(current=>current.includes(result.job_id)?current:[...current,result.job_id]);setJobStatus(current=>({...current,[result.job_id]:{status:result.status}}));setNotice("Upload accepted. Check processing status to see when it becomes available.");}
