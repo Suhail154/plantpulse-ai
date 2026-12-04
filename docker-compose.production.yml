@@ -40,6 +40,9 @@ services:
       APP_ENV: production
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-plantpulse}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-plantpulse}
       CORS_ORIGINS: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN, e.g. https://plantpulse.example.com}
+      RAG_STORAGE_DIR: /var/lib/plantpulse/knowledge
+    volumes:
+      - plantpulse_prod_knowledge:/var/lib/plantpulse/knowledge
     depends_on:
       db:
         condition: service_healthy
@@ -80,6 +83,9 @@ services:
     environment:
       APP_ENV: production
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-plantpulse}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-plantpulse}
+      RAG_STORAGE_DIR: /var/lib/plantpulse/knowledge
+    volumes:
+      - plantpulse_prod_knowledge:/var/lib/plantpulse/knowledge
     depends_on:
       db: { condition: service_healthy }
       api: { condition: service_healthy }
@@ -172,6 +178,7 @@ services:
 volumes:
   plantpulse_prod_postgres:
   plantpulse_prod_mqtt:
+  plantpulse_prod_knowledge:
 
 networks:
   internal:
