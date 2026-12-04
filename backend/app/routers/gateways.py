@@ -3,15 +3,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import GatewayStatus
+from app.models import GatewayStatus, User
+from app.routers.auth import get_current_user
 
 router = APIRouter(tags=["gateways"])
 
 
 @router.get("/gateways/status")
-def list_gateway_status(db: Session = Depends(get_db)):
+def list_gateway_status(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Return last-known gateway connectivity; status is updated by gateway workers."""
-    rows = db.scalars(select(GatewayStatus).order_by(GatewayStatus.gateway_id)).all()
+    rows = db.scalars(select(GatewayStatus).where(GatewayStatus.factory_id == user.factory_id).order_by(GatewayStatus.gateway_id)).all()
     return [
         {
             "gateway_id": row.gateway_id,
