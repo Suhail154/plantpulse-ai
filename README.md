@@ -1070,3 +1070,8 @@ Use reviewed, permission-cleared OEM manuals and independently labelled relevant
 ## Equipment-scoped knowledge workspace (M7.10)
 
 The Knowledge base page lets a user select a registered motor or pump as the equipment scope for both manual uploads and questions. Uploaded documents inherit the selected asset's equipment type and code; leaving the selection blank keeps the document factory-wide. Searches send the selected asset metadata to the API, which limits results to matching asset documents plus factory-wide references before applying local ranking. Retrieved citations display the document revision and equipment scope. This is a retrieval aid only: users must verify the current approved manual and applicable safety procedure before acting.
+
+
+## Document upload validation and metadata (M7.11)
+
+The local Knowledge base upload form accepts an optional descriptive title and can tag a manual to the selected registered equipment. The API verifies that an equipment code belongs to the signed-in factory and that the submitted equipment type matches the registered asset. Unknown or mismatched equipment is rejected. Re-uploading identical file contents with a different equipment scope returns a conflict instead of silently re-tagging an existing document or ingestion job. These checks preserve document scope; they do not validate whether a manual is technically correct or approved for use.
