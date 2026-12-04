@@ -451,6 +451,44 @@ Factory administrators can review the factory's audit history with `GET /api/v1/
 
 **Scope warning:** knowledge, equipment, sensors, telemetry readings, anomaly endpoints, and gateway-status visibility are authenticated and factory-scoped. MQTT ingestion now requires an active device registration bound to the sensor and its equipment. Existing equipment, gateway, and telemetry rows are assigned to the reserved `legacy-unassigned` factory during migration 0009. OPC UA gateway status requires `OPCUA_FACTORY_ID`. Public self-registration is for development; production onboarding should be restricted or invitation-based. Refresh tokens, password reset, rate limiting, broker-password automation, audit retention/export, device key expiry policy, and full security review remain outstanding.
 
+
+## M5.1 maintenance work orders
+
+Work orders provide a factory-scoped workflow for maintenance tasks.
+
+Create a work order (factory administrator or maintenance engineer):
+```http
+POST /api/v1/work-orders
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "equipment_id": "<equipment-uuid>",
+  "title": "Inspect motor bearing temperature",
+  "description": "Check bearing condition and lubrication history.",
+  "priority": "high",
+  "assigned_to_user_id": "<technician-user-uuid>",
+  "due_at": "2026-12-10T12:00:00Z"
+}
+```
+
+Available endpoints:
+- `POST /api/v1/work-orders` — create a task for equipment in the caller's factory.
+- `GET /api/v1/work-orders` — list factory work orders; optional filters: `status`, `priority`, `equipment_id`, `assigned_to_user_id`, `limit`, `offset`.
+- `GET /api/v1/work-orders/{work_order_id}` — retrieve one factory-owned work order.
+- `PATCH /api/v1/work-orders/{work_order_id}` — update task details, assignment, due date, priority, or status.
+
+Statuses and allowed transitions:
+- `open -> assigned | cancelled`
+- `assigned -> in_progress | on_hold | cancelled`
+- `in_progress -> on_hold | completed | cancelled`
+- `on_hold -> in_progress | cancelled`
+- `completed` and `cancelled` are terminal states.
+
+Factory administrators and maintenance engineers can create, assign, and edit work orders. Technicians cannot create or reassign tasks; they can update status only on tasks assigned to them. Assignment is limited to active users in the same factory. Due dates must include a timezone. Creation and updates write audit events in the same database transaction. The API records start and completion timestamps when the corresponding status is reached.
+
+This first work-order increment is a task workflow only: spare-parts inventory, labor/time capture, maintenance plans, SLA escalation, notifications, and automatic anomaly-to-work-order creation are not yet implemented.
+
 ## M4 architecture and limitations
 
 ```text
@@ -547,7 +585,9 @@ Tests use an isolated SQLite database. The edge-spool tests verify persistence a
 - [x] M4.5.4 — Ed25519-signed MQTT telemetry, one-time private-key delivery, public-key verification, and key rotation support 
 - [x] M4.5.5 — device credential expiry enforcement and factory-scoped bounded CSV audit export
 - [ ] M4.5.6 — broker password automation, audit archival/retention, tamper-evident logs, and cross-factory security review
-- [ ] M5 — Work orders, analytics, and cloud + factory deployment
+- [x] M5.1 — factory-scoped maintenance work orders, assignment, role-aware status transitions, and audit events
+- [ ] M5.2 — downtime/MTTR analytics, failure patterns, and operational dashboards
+- [ ] M5.3 — notification/escalation, parts and labor capture, and cloud + factory deployment
 
 ## Safety
 
