@@ -77,12 +77,16 @@ async def upload_knowledge_document(
         .where(KnowledgeIngestionJob.content_sha256 == digest, KnowledgeIngestionJob.factory_id == user.factory_id)
         .order_by(KnowledgeIngestionJob.created_at.desc())
     )
+    if existing_job and (
+        existing_job.equipment_code != equipment_code
+        or existing_job.equipment_type != equipment_type
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="This file already has an ingestion record with a different equipment scope.",
+        )
+
     if existing_job and existing_job.status in {"queued", "processing", "succeeded"}:
-        if existing_job.equipment_code != equipment_code or existing_job.equipment_type != equipment_type:
-            raise HTTPException(
-                status_code=409,
-                detail="This file is already queued with a different equipment scope.",
-            )
         return {
             "job_id": str(existing_job.id),
             "document_id": str(existing_job.document_id) if existing_job.document_id else None,
