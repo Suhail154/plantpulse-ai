@@ -1,0 +1,354 @@
+%PDF-1.4
+%PlantPulseGuide
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R] /Count 8 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Length 3722 >>
+stream
+BT /F2 9 Tf 54 766 Td (PLANTPULSE AI  |  BEGINNER SETUP GUIDE) Tj ET
+0.75 w 54 758 m 558 758 l S
+BT 0.08 0.20 0.31 rg /F2 19 Tf 58 744 Td (PlantPulse AI - How to Download, Set Up and Run the App) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 710 Td (Beginner-friendly guide | GitHub + VS Code + Docker Desktop | Local computer only) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 689 Td (This guide is written for someone who has never run a software project before. Follow) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 675 Td (the steps in order. You do not need to buy a cloud server, create an AWS/Azure account,) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 662 Td (or pay for an AI API to run the local demo.) Tj ET
+BT 0.25 0.25 0.25 rg /F1 9.3 Tf 58 642 Td (What you will run: PlantPulse AI's web screen, Python API, PostgreSQL database and) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 629 Td (supporting local services. The browser opens the frontend; Docker starts the services in) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 616 Td (the background.) Tj ET
+BT 0.08 0.25 0.38 rg /F2 13 Tf 58 596 Td (1. Before you start) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 570 Td (You need:) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 556 Td (- A Windows 10/11, macOS or Linux computer.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 542 Td (- Internet access for the first download and to download software/container images.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 528 Td (- Approximately 8 GB RAM recommended \(4 GB may be slow\), and at least 10-15 GB free disk) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 514 Td (space.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 501 Td (- Permission to install applications on the computer.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 480 Td (Install these free tools:) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 459 Td (1. Git - downloads the project from GitHub. Download: https://git-scm.com/downloads) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 445 Td (2. Visual Studio Code \(VS Code\) - lets you view the project and its files. Download:) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 431 Td (https://code.visualstudio.com/) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 418 Td (3. Docker Desktop \(Windows/macOS\) or Docker Engine + Docker Compose plugin \(Linux\) -) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 404 Td (runs the database and app services. Download:) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 391 Td (https://www.docker.com/products/docker-desktop/) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 371 Td (During Docker Desktop installation on Windows, choose the WSL 2 backend if the installer) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 357 Td (offers it. If Windows asks to install or update WSL, follow the Docker instructions and) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 344 Td (restart the computer. Open Docker Desktop and wait until it says Docker is running.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 324 Td (Important: VS Code alone does not start the app. Docker Desktop must be running before) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 310 Td (you use the start command.) Tj ET
+BT 0.08 0.25 0.38 rg /F2 13 Tf 58 290 Td (2. Download PlantPulse AI from GitHub) Tj ET
+BT 0.10 0.27 0.38 rg /F2 11 Tf 58 264 Td (Option A - easiest: download ZIP) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 241 Td (1. Open the project page: https://github.com/Suhail154/plantpulse-ai) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 227 Td (2. Click the green Code button.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 213 Td (3. Choose Download ZIP.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 199 Td (4. When the download finishes, open your Downloads folder.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 185 Td (5. Right-click the ZIP file and choose Extract All \(Windows\), or double-click it) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 171 Td (\(macOS\).) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 158 Td (6. Move the extracted folder somewhere easy to find, such as Documents/PlantPulse.) Tj ET
+BT /F1 8 Tf 510 30 Td (1 / 8) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Length 2375 >>
+stream
+BT /F2 9 Tf 54 766 Td (PLANTPULSE AI  |  BEGINNER SETUP GUIDE) Tj ET
+0.75 w 54 758 m 558 758 l S
+BT 0.10 0.27 0.38 rg /F2 11 Tf 58 737 Td (Option B - use Git) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 714 Td (1. Open the Start menu \(Windows\) or Terminal \(macOS/Linux\).) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 700 Td (2. Run:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 676 Td (git clone https://github.com/Suhail154/plantpulse-ai.git) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 665 Td (cd plantpulse-ai) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 643 Td (If you see a message saying 'git is not recognized' or 'command not found', install Git) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 629 Td (and reopen the terminal.) Tj ET
+BT 0.08 0.25 0.38 rg /F2 13 Tf 58 609 Td (3. Open the project in VS Code) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 583 Td (1. Start VS Code.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 569 Td (2. Select File Open Folder.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 555 Td (3. Select the extracted or cloned plantpulse-ai folder \(the folder containing) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 541 Td (docker-compose.yml and README.md\).) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 528 Td (4. If VS Code asks whether you trust the authors, choose Trust only if you downloaded) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 514 Td (the project from the official repository above.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 501 Td (5. In VS Code, select Terminal New Terminal. A terminal panel opens at the bottom.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 480 Td (Check that the terminal is in the project root. It should be the folder containing) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 466 Td (docker-compose.yml.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 446 Td (You can check by running:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 422 Td (dir) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 400 Td (on Windows PowerShell, or:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 376 Td (ls) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 354 Td (on macOS/Linux. You should see docker-compose.yml, backend, and frontend.) Tj ET
+BT 0.08 0.25 0.38 rg /F2 13 Tf 58 333 Td (4. Prepare the local settings file) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 307 Td (The app needs a settings file named .env.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 286 Td (1. In the VS Code terminal, make sure you are in the main plantpulse-ai folder.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 272 Td (2. Copy the example settings file:) Tj ET
+BT /F1 8 Tf 510 30 Td (2 / 8) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
+endobj
+9 0 obj
+<< /Length 2750 >>
+stream
+BT /F2 9 Tf 54 766 Td (PLANTPULSE AI  |  BEGINNER SETUP GUIDE) Tj ET
+0.75 w 54 758 m 558 758 l S
+BT 0 0 0 rg /F1 9.4 Tf 58 744 Td (Windows PowerShell:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 727 Td (Copy-Item .env.example .env) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 705 Td (macOS/Linux:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 688 Td (cp .env.example .env) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 666 Td (3. In the VS Code file list, click the new .env file to view it.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 652 Td (4. For a first local run, the example values are suitable. Keep RAG_PROVIDER=local and) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 638 Td (leave OPENAI_API_KEY= blank. You do not need an OpenAI key for the local retrieval mode.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 625 Td (5. Do not share your .env file or upload it to GitHub. It can contain passwords and) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 611 Td (secret values.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 591 Td (The local Compose file supplies a development-only database password. This is for your) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 577 Td (own computer only. Do not reuse these development settings for a real factory or public) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 564 Td (server.) Tj ET
+BT 0.08 0.25 0.38 rg /F2 13 Tf 58 544 Td (5. Start the application) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 518 Td (First, confirm Docker Desktop is open and running.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 497 Td (In the VS Code terminal \(from the project root\), run:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 473 Td (docker compose up --build -d) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 451 Td (What this does:) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 437 Td (- Downloads the required service images the first time.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 423 Td (- Builds the PlantPulse API container.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 409 Td (- Starts PostgreSQL, the MQTT broker, the API, the web frontend and background workers.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 395 Td (- Runs database migrations as part of API startup.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 374 Td (The first start can take several minutes. Keep the terminal open until the command) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 360 Td (completes. A successful command returns you to the terminal prompt; it does not) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 347 Td (necessarily mean every service is ready yet.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 327 Td (Check the services:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 303 Td (docker compose ps) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 281 Td (Wait until the database and API show as healthy \(or running where no health check is) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 267 Td (defined\). If the API is still starting, wait 30-60 seconds and check again.) Tj ET
+BT /F1 8 Tf 510 30 Td (3 / 8) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 9 0 R >>
+endobj
+11 0 obj
+<< /Length 3211 >>
+stream
+BT /F2 9 Tf 54 766 Td (PLANTPULSE AI  |  BEGINNER SETUP GUIDE) Tj ET
+0.75 w 54 758 m 558 758 l S
+BT 0.08 0.25 0.38 rg /F2 13 Tf 58 737 Td (6. Open PlantPulse AI in your browser) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 711 Td (Open these addresses:) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 690 Td (- PlantPulse web app: http://localhost:5173) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 676 Td (- API health check: http://localhost:8000/health) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 662 Td (- API readiness check: http://localhost:8000/ready) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 648 Td (- API interactive documentation: http://localhost:8000/docs) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 627 Td (The main app is at port 5173. The API is at port 8000. These addresses work on the same) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 613 Td (computer that is running Docker.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 593 Td (If the browser says it cannot connect, do not reinstall everything immediately. First) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 579 Td (check Docker and the troubleshooting section below.) Tj ET
+BT 0.08 0.25 0.38 rg /F2 13 Tf 58 559 Td (7. Create your first local account) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 533 Td (1. On the PlantPulse page, choose the Register or Sign up option.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 519 Td (2. Enter an email address and a password for this local demo.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 505 Td (3. Complete registration and sign in.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 491 Td (4. Use a test email/password, not your personal or work account password.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 470 Td (The local database starts empty. There is no universal pre-created demo login. The first) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 456 Td (account registration creates the initial factory/admin context according to the app's) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 443 Td (registration flow.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 423 Td (If registration fails, open http://localhost:8000/docs and check the response, then) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 409 Td (inspect the API logs using the commands in Troubleshooting.) Tj ET
+BT 0.08 0.25 0.38 rg /F2 13 Tf 58 389 Td (8. Try the app with sample data) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 363 Td (PlantPulse is an industrial monitoring and maintenance demo. Start with test data only.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 342 Td (A simple first-use sequence:) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 321 Td (1. Open the equipment area and create a test item, for example Demo Motor 01.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 307 Td (2. Add sensors for that equipment, such as:) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 293 Td (- Temperature - unit degC) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 279 Td (- Vibration - unit mm/s) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 265 Td (3. Use the telemetry CSV upload feature if available in the app. The expected column) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 251 Td (names are:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 228 Td (event_id,sensor_code,timestamp,value,unit) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 217 Td (demo-reading-001,MTR-001-TEMP,2026-12-04T10:15:00Z,64.2,degC) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 206 Td (demo-reading-002,MTR-001-VIB,2026-12-04T10:15:00Z,2.4,mm/s) Tj ET
+BT /F1 8 Tf 510 30 Td (4 / 8) Tj ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 11 0 R >>
+endobj
+13 0 obj
+<< /Length 2441 >>
+stream
+BT /F2 9 Tf 54 766 Td (PLANTPULSE AI  |  BEGINNER SETUP GUIDE) Tj ET
+0.75 w 54 758 m 558 758 l S
+BT 0 0 0 rg /F1 9.4 Tf 58 737 Td (Replace the sensor codes with the exact codes you registered in the app. The timestamp) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 723 Td (must include a timezone \(the example uses UTC\). Each event ID should be unique.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 703 Td (4. Visit the equipment page to review the readings.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 689 Td (5. Explore alerts, work orders, preventive maintenance, analytics and the) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 675 Td (knowledge/manual area.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 662 Td (6. If you upload a maintenance document, use a sample or approved test manual. In the) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 648 Td (local workflow, uploaded documents may need review/approval before normal question) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 635 Td (answering can retrieve them.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 615 Td (About alerts: an unusual reading is an anomaly alert for a human to review. It is not) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 601 Td (proof that a motor has failed and is not a validated remaining-useful-life prediction.) Tj ET
+BT 0.08 0.25 0.38 rg /F2 13 Tf 58 581 Td (9. View logs if something is not working) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 555 Td (Run these commands from the project root:) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 534 Td (Show all service status:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 517 Td (docker compose ps) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 495 Td (Show recent logs from all services:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 478 Td (docker compose logs --tail=100) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 456 Td (Watch API logs:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 439 Td (docker compose logs -f api) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 417 Td (Watch frontend logs:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 400 Td (docker compose logs -f frontend) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 378 Td (Watch database logs:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 361 Td (docker compose logs -f db) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 339 Td (Press Ctrl + C to stop watching logs. This does not stop the containers.) Tj ET
+BT 0.08 0.25 0.38 rg /F2 13 Tf 58 318 Td (10. Stop the app and start it again) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 292 Td (To stop the running services but keep your saved local database and uploaded documents:) Tj ET
+BT /F1 8 Tf 510 30 Td (5 / 8) Tj ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 13 0 R >>
+endobj
+15 0 obj
+<< /Length 2569 >>
+stream
+BT /F2 9 Tf 54 766 Td (PLANTPULSE AI  |  BEGINNER SETUP GUIDE) Tj ET
+0.75 w 54 758 m 558 758 l S
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 734 Td (docker compose down) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 712 Td (To start again later:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 688 Td (docker compose up -d) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 666 Td (To rebuild after project code changes:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 642 Td (docker compose up --build -d) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 620 Td (Do not run docker compose down -v casually. The -v option deletes the local database and) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 606 Td (named data volumes, including stored knowledge documents. Use it only if you) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 593 Td (intentionally want to erase your local demo data and start fresh.) Tj ET
+BT 0.08 0.25 0.38 rg /F2 13 Tf 58 573 Td (11. Common problems and simple fixes) Tj ET
+BT 0.10 0.27 0.38 rg /F2 11 Tf 58 547 Td (A. 'docker' is not recognized / command not found) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 531 Td (Docker Desktop or Docker Engine is not installed, or the terminal was opened before) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 517 Td (installation. Install Docker, start it, close and reopen VS Code, then try docker) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 504 Td (--version.) Tj ET
+BT 0.10 0.27 0.38 rg /F2 11 Tf 58 484 Td (B. Docker Desktop says the engine is stopped) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 468 Td (Open Docker Desktop and wait for it to finish starting. On Windows, follow Docker's WSL) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 454 Td (2 setup prompts and restart if requested.) Tj ET
+BT 0.10 0.27 0.38 rg /F2 11 Tf 58 434 Td (C. Port 5173 or 8000 is already in use) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 418 Td (Another program is using the port. Close that program if you recognise it, then retry.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 404 Td (Do not randomly change ports without updating the frontend API configuration.) Tj ET
+BT 0.10 0.27 0.38 rg /F2 11 Tf 58 384 Td (D. The app page opens but shows an API/network error) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 368 Td (Check that the API is healthy:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 344 Td (docker compose ps) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 333 Td (docker compose logs --tail=100 api) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 311 Td (Also open http://localhost:8000/ready. If it is not ready, read the error in the) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 297 Td (response and API logs.) Tj ET
+BT 0.10 0.27 0.38 rg /F2 11 Tf 58 277 Td (E. Database is still starting) Tj ET
+BT /F1 8 Tf 510 30 Td (6 / 8) Tj ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 15 0 R >>
+endobj
+17 0 obj
+<< /Length 3017 >>
+stream
+BT /F2 9 Tf 54 766 Td (PLANTPULSE AI  |  BEGINNER SETUP GUIDE) Tj ET
+0.75 w 54 758 m 558 758 l S
+BT 0 0 0 rg /F1 9.4 Tf 58 744 Td (Wait a minute, then run docker compose ps again. If it remains unhealthy, inspect:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 720 Td (docker compose logs --tail=100 db) Tj ET
+BT 0.10 0.27 0.38 rg /F2 11 Tf 58 698 Td (F. Build or download fails) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 682 Td (Check your internet connection, ensure Docker Desktop is running, and retry:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 658 Td (docker compose up --build -d) Tj ET
+BT 0.10 0.27 0.38 rg /F2 11 Tf 58 636 Td (G. Login or registration does not work) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 620 Td (Check API logs and the browser page again. For more detail, open the API documentation) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 606 Td (at http://localhost:8000/docs. Do not post passwords, tokens or the contents of .env) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 593 Td (when asking for help.) Tj ET
+BT 0.10 0.27 0.38 rg /F2 11 Tf 58 573 Td (H. How do I reset everything?) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 557 Td (Only if you are happy to erase all local test data:) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 533 Td (docker compose down -v) Tj ET
+BT 0.12 0.12 0.12 rg /F1 8.2 Tf 58 522 Td (docker compose up --build -d) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 500 Td (This permanently removes local Docker volumes used by this project. It is not a normal) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 486 Td (stop/start command.) Tj ET
+BT 0.08 0.25 0.38 rg /F2 13 Tf 58 466 Td (12. What is included and what is not) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 440 Td (Included in the local app:) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 426 Td (- React web interface.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 412 Td (- FastAPI backend.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 398 Td (- PostgreSQL database with pgvector support.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 384 Td (- Local MQTT broker for development.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 370 Td (- Background workers for telemetry, document ingestion and maintenance workflows.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 356 Td (- Local RAG retrieval mode that does not require a paid AI key.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 335 Td (Not included in a normal local run:) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 321 Td (- A real factory connection or live motor/pump data.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 307 Td (- Production HTTPS, public hosting or cloud deployment.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 293 Td (- A validated industrial failure prediction model.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 279 Td (- Automatic control of machines, PLCs or equipment.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 265 Td (- Encrypted off-site backups or a production disaster-recovery setup.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 244 Td (The OPC UA integration is read-only by design. Do not connect this demo to real) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 230 Td (operational technology unless the plant's OT/security team has reviewed and approved the) Tj ET
+BT /F1 8 Tf 510 30 Td (7 / 8) Tj ET
+endstream
+endobj
+18 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 17 0 R >>
+endobj
+19 0 obj
+<< /Length 1928 >>
+stream
+BT /F2 9 Tf 54 766 Td (PLANTPULSE AI  |  BEGINNER SETUP GUIDE) Tj ET
+0.75 w 54 758 m 558 758 l S
+BT 0 0 0 rg /F1 9.4 Tf 58 744 Td (endpoint, credentials, network access and data mapping. Never use this app to issue) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 731 Td (machine-control commands.) Tj ET
+BT 0.08 0.25 0.38 rg /F2 13 Tf 58 711 Td (13. Quick checklist) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 685 Td (Before you finish, confirm:) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 664 Td ([ ] Git, VS Code and Docker are installed.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 650 Td ([ ] Docker Desktop is running.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 636 Td ([ ] The project folder is open in VS Code.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 622 Td ([ ] .env was copied from .env.example.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 608 Td ([ ] docker compose up --build -d completed.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 594 Td ([ ] docker compose ps shows the services running/healthy.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 580 Td ([ ] http://localhost:5173 opens.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 566 Td ([ ] You created a local test account.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 552 Td ([ ] You tried a test equipment item or sample telemetry.) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 538 Td ([ ] You know docker compose down stops the app without deleting saved data.) Tj ET
+BT 0.08 0.25 0.38 rg /F2 13 Tf 58 517 Td (Help and project links) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 491 Td (- GitHub repository: https://github.com/Suhail154/plantpulse-ai) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 477 Td (- README and developer notes: https://github.com/Suhail154/plantpulse-ai#readme) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 463 Td (- Local smoke-test checklist:) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 449 Td (https://github.com/Suhail154/plantpulse-ai/blob/main/docs/LOCAL_SMOKE_TEST.md) Tj ET
+BT 0 0 0 rg /F1 9.4 Tf 58 429 Td (You are now running PlantPulse AI locally on your own computer.) Tj ET
+BT /F1 8 Tf 510 30 Td (8 / 8) Tj ET
+endstream
+endobj
+20 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 19 0 R >>
+endobj
+xref
+0 21
+0000000000 65535 f 
+0000000026 00000 n 
+0000000075 00000 n 
+0000000180 00000 n 
+0000000277 00000 n 
+0000000379 00000 n 
+0000004152 00000 n 
+0000004288 00000 n 
+0000006714 00000 n 
+0000006850 00000 n 
+0000009651 00000 n 
+0000009788 00000 n 
+0000013051 00000 n 
+0000013189 00000 n 
+0000015682 00000 n 
+0000015820 00000 n 
+0000018441 00000 n 
+0000018579 00000 n 
+0000021648 00000 n 
+0000021786 00000 n 
+0000023766 00000 n 
+trailer
+<< /Size 21 /Root 1 0 R >>
+startxref
+23904
+%%EOF
