@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     mqtt_password: str | None = None
     mqtt_tls_enabled: bool = False
     mqtt_tls_ca_cert: str | None = None
+    mqtt_tls_ca_pem: str | None = None
     mqtt_tls_certfile: str | None = None
     mqtt_tls_keyfile: str | None = None
     opcua_enabled: bool = False
