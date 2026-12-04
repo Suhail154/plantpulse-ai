@@ -299,6 +299,7 @@ The robust z-score expresses how far a reading is from the historical median in 
 ### Important limitations
 
 - Analysis is currently started manually through the API; automatic scheduled or streaming scoring has not been implemented yet.
+- Embedding requests are sent in bounded batches of 64 chunks, and provider responses are checked for missing or invalid vectors.
 - The current detector is univariate: it evaluates each sensor independently.
 - It does not understand operating modes, load, speed, ambient temperature, maintenance events, or correlated sensor behavior.
 - A statistical outlier is not automatically a machine fault. Start/stop events, process changes, sensor calibration, and bad wiring can also cause outliers.
@@ -423,7 +424,7 @@ LLM answer grounded in retrieved excerpts
 Answer + source citations
 ```
 
-- This first version stores embedding vectors as JSON and ranks them in application memory. It is suitable for a small prototype knowledge base, not a large enterprise corpus; a vector index such as pgvector should be introduced as the corpus grows.
+- This first version stores embedding vectors as JSON and ranks them in application memory. Embeddings are requested in batches of 64 to bound provider request size. It is suitable for a small prototype knowledge base, not a large enterprise corpus; a vector index such as pgvector should be introduced as the corpus grows.
 - Scanned PDF OCR, document versioning, background ingestion, access control, tenant isolation, and audit logs are not implemented yet.
 - Uploaded documents must be reviewed for accuracy and approved for use. Do not upload confidential plant data to an external AI provider unless the organization has approved that data-processing arrangement.
 - RAG citations show which excerpts were retrieved; they do not prove that a maintenance recommendation is correct or safe. Follow manufacturer procedures and plant safety rules, and require qualified human review.
