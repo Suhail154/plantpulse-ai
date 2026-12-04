@@ -49,11 +49,21 @@ VALUES (1, 'synthetic-backup-check', '[0.1,0.2,0.3]');
 SQL
 
 echo "Creating custom-format backup ..."
-docker exec "$CONTAINER" pg_dump -U "$USER" -d "$DB" -Fc > "$DUMP"
-test -s "$DUMP"
-docker cp "$DUMP" "$CONTAINER:/tmp/plantpulse-restore-check.dump"
-ARCHIVE_LIST="$(docker exec "$CONTAINER" pg_restore --list /tmp/plantpulse-restore-check.dump)"
-printf "%s\\n" "$ARCHIVE_LIST" | grep -q "TABLE public restore_probe"
+if ! docker exec "$CONTAINER" pg_dump -U "$USER" -d "$DB" -Fc -f /tmp/plantpulse-restore-check.dump; then
+  echo "pg_dump failed inside the disposable container." >&2
+  docker logs "$CONTAINER" >&2 || true
+  exit 1
+fi
+if ! docker cp "$CONTAINER:/tmp/plantpulse-restore-check.dump" "$DUMP"; then
+  echo "Could not copy the disposable dump to the runner." >&2
+  exit 1
+fi
+test -s "$DUMP" || { echo "pg_dump produced an empty archive." >&2; exit 1; }
+if ! docker exec "$CONTAINER" pg_restore --list /tmp/plantpulse-restore-check.dump > "$TMP_DIR/archive-list.txt"; then
+  echo "pg_restore could not inspect the custom-format archive." >&2
+  exit 1
+fi
+grep -q "TABLE public restore_probe" "$TMP_DIR/archive-list.txt" || { echo "Archive is missing restore_probe table." >&2; exit 1; }
 
 echo "Dropping and recreating the disposable database ..."
 docker exec "$CONTAINER" psql -v ON_ERROR_STOP=1 -U "$USER" -d postgres \
