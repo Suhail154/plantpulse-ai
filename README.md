@@ -1050,3 +1050,18 @@ python scripts/evaluate_local_rag.py
 ```
 
 The benchmark reports precision@3, recall@3, and mean reciprocal rank (MRR) against explicitly labelled **synthetic fixture passages** for motor and pump topics. The fixtures are for software testing only; they are not OEM instructions, actual plant data, or evidence of industrial diagnostic accuracy. Replace or extend them with reviewed, permission-cleared maintenance excerpts and independently labelled expected sources before using the metrics to compare retrieval changes. The benchmark does not evaluate answer correctness, equipment safety, anomaly detection, or failure prediction.
+
+
+## Equipment-aware offline retrieval (M7.7–M7.8)
+
+The default local RAG path uses BM25 lexical retrieval with conservative maintenance vocabulary normalization. Common wording such as overheating/temperature, shaking/vibration, grease/lubrication, leakage/leaking, and selected abbreviations such as `brg`, `vib`, `temp`, and `lube` are normalized to shared search terms. This is curated lexical matching, not a semantic language model.
+
+When a question includes an equipment type or equipment code, local retrieval gives a modest ranking preference to matching manuals (exact equipment code first, then matching equipment type). Documents with no equipment metadata remain eligible as general references. The API continues to apply factory isolation and equipment-scope filtering before ranking. Retrieval scores are ranking values, not confidence probabilities.
+
+The offline fixture benchmark includes synonym-style questions. Run it from the backend directory:
+
+```bash
+python scripts/evaluate_local_rag.py
+```
+
+Use reviewed, permission-cleared OEM manuals and independently labelled relevant passages before treating benchmark metrics as meaningful. Synthetic fixtures do not demonstrate industrial accuracy or safe maintenance advice.
