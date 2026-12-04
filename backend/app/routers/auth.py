@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
+from app.audit import record_audit
 from app.models import Factory, User
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -165,6 +166,8 @@ def create_factory_user(
         role=payload.role,
     )
     db.add(user)
+    db.flush()
+    record_audit(db, factory_id=admin.factory_id, actor_user_id=admin.id, action="user.created", resource_type="user", resource_id=str(user.id), details={"email": user.email, "role": user.role})
     db.commit()
     db.refresh(user)
     return {
