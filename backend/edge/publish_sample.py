@@ -94,7 +94,7 @@ def build_client(args) -> mqtt.Client:
         client_id=f"plantpulse-edge-{args.client_id}",
         protocol=mqtt.MQTTv311,
     )
-    username = args.username or os.getenv("PLANTPULSE_MQTT_USERNAME")
+    username = args.username or os.getenv("PLANTPULSE_MQTT_USERNAME") or args.sensor_code
     password = args.password or os.getenv("PLANTPULSE_MQTT_PASSWORD")
     if username:
         client.username_pw_set(username, password)
@@ -125,7 +125,7 @@ def main():
     parser.add_argument("--event-id", default=None)
     parser.add_argument("--spool-db", default=os.getenv("PLANTPULSE_SPOOL_DB", "plantpulse-edge-spool.sqlite3"))
     parser.add_argument("--max-spool-mb", type=float, default=512.0)
-    parser.add_argument("--username", default=None)
+    parser.add_argument("--username", default=None, help="Provisioned device username (defaults to --sensor-code)")
     parser.add_argument("--password", default=None, help="Prefer PLANTPULSE_MQTT_PASSWORD environment variable")
     parser.add_argument("--ca-cert", default=os.getenv("PLANTPULSE_MQTT_CA_CERT"))
     parser.add_argument("--client-cert", default=os.getenv("PLANTPULSE_MQTT_CLIENT_CERT"))
