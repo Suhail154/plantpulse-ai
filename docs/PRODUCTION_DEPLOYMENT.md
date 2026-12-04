@@ -76,7 +76,7 @@ docker compose --env-file .env.production -f docker-compose.production.yml ps
 docker compose --env-file .env.production -f docker-compose.production.yml logs -f api
 ```
 
-Open `https://your-domain/`. API docs are available at `https://your-domain/docs`; consider disabling or restricting public API documentation at the ingress layer if the deployment policy requires it. The API runs Alembic migrations on startup. The other background workers wait for API/database health before starting.
+Open `https://your-domain/`. Swagger, ReDoc and the OpenAPI schema endpoints are disabled automatically when `APP_ENV=production`. The API runs Alembic migrations on startup. The other background workers wait for API/database health before starting.
 
 Optional read-only OPC UA collection can be started after a plant-approved secure endpoint, certificate and node mapping have been provisioned:
 
