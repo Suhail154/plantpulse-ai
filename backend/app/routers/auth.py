@@ -122,6 +122,12 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     return user
 
 
+def require_knowledge_editor(user: User = Depends(get_current_user)) -> User:
+    if user.role not in {"factory_admin", "maintenance_engineer"}:
+        raise HTTPException(status_code=403, detail="Maintenance engineer or factory administrator role required.")
+    return user
+
+
 def require_factory_admin(user: User = Depends(get_current_user)) -> User:
     if user.role != "factory_admin":
         raise HTTPException(status_code=403, detail="Factory administrator role required.")
