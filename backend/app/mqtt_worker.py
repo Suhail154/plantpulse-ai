@@ -140,14 +140,21 @@ def configure_mqtt_security(client: mqtt.Client) -> None:
         raise ValueError("MQTT_PASSWORD requires MQTT_USERNAME")
 
     if settings.mqtt_tls_enabled:
-        if not settings.mqtt_tls_ca_cert:
-            raise ValueError("MQTT_TLS_CA_CERT is required when MQTT_TLS_ENABLED=true")
-        client.tls_set(
-            ca_certs=settings.mqtt_tls_ca_cert,
-            certfile=settings.mqtt_tls_certfile,
-            keyfile=settings.mqtt_tls_keyfile,
-            tls_version=ssl.PROTOCOL_TLS_CLIENT,
-        )
+        if settings.mqtt_tls_ca_pem:
+            context = ssl.create_default_context(cadata=settings.mqtt_tls_ca_pem)
+            context.minimum_version = ssl.TLSVersion.TLSv1_2
+            client.tls_set_context(context)
+        elif settings.mqtt_tls_ca_cert:
+            client.tls_set(
+                ca_certs=settings.mqtt_tls_ca_cert,
+                certfile=settings.mqtt_tls_certfile,
+                keyfile=settings.mqtt_tls_keyfile,
+                tls_version=ssl.PROTOCOL_TLS_CLIENT,
+            )
+        else:
+            raise ValueError(
+                "MQTT_TLS_CA_CERT or MQTT_TLS_CA_PEM is required when MQTT_TLS_ENABLED=true"
+            )
 
 
 def on_connect(client, userdata, flags, reason_code, properties):
